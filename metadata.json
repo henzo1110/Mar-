@@ -1,0 +1,6 @@
+{
+  "name": "Maré Bravia",
+  "description": "Jogo 3D arcade de lancha com ondas realistas, 5 fases desafiadoras e clima dinâmico.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
