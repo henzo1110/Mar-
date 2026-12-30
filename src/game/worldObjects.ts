@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { StageDefinition } from './types';
 import { sampleCourseCenterX, sampleCourseSlope } from './levels';
 import { ProceduralTextures } from './textures';
+import { addComicInkLines } from './boatOutline';
 
 export interface ActiveBuoy {
   mesh: THREE.Group;
@@ -131,25 +132,28 @@ export function buildStageWorld(
   // Amazon-specific organic materials
   const barkMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0x4d3724,
+      color: 0xb99a7b,
+      map: textures.barkAlbedo,
       bumpMap: textures.rockBump,
-      bumpScale: 0.25,
-      roughness: 0.95,
+      bumpScale: 0.32,
+      roughness: 0.92,
       metalness: 0.02,
     }),
   );
   const mossBarkMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0x3d4225,
+      color: 0x8fa365,
+      map: textures.barkAlbedo,
       roughness: 0.92,
       metalness: 0.02,
     }),
   );
   const timberMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0x6b4c32,
-      roughness: 0.88,
-      metalness: 0.05,
+      color: 0xc2986d,
+      map: textures.teakDeck,
+      roughness: 0.86,
+      metalness: 0.04,
     }),
   );
   const thatchMat = track(
@@ -370,6 +374,7 @@ export function buildStageWorld(
         beacon.position.y = 2.85;
         buoyGroup.add(base, cone, cage, beacon);
       }
+      addComicInkLines(buoyGroup, track, { threshold: 26, color: 0x07101f, opacity: 0.55 });
       buoyGroup.position.set(bx, 0, z);
       group.add(buoyGroup);
       buoys.push({
@@ -677,6 +682,7 @@ export function buildStageWorld(
     beamGroup.add(beam1, beam2);
     beamGroup.rotation.y = rand() * Math.PI * 2;
     lh.add(beamGroup);
+    addComicInkLines(lh, track, { threshold: 28, color: 0x07101f, opacity: 0.52 });
     group.add(lh);
     lighthouses.push({ beamGroup, speed: 0.72 + rand() * 0.35 });
   }
@@ -794,6 +800,7 @@ export function buildStageWorld(
       rampGroup.add(s);
     }
 
+    addComicInkLines(rampGroup, track, { threshold: 24, color: 0x060d18, opacity: 0.65 });
     rampGroup.position.set(rx, 0, r.z);
     rampGroup.rotation.y = -Math.atan(slope);
     group.add(rampGroup);
@@ -878,6 +885,7 @@ export function buildStageWorld(
       bg.add(hull, deck, c1, c2, bridge, mastLight);
     }
 
+    addComicInkLines(bg, track, { threshold: 25, color: 0x060d18, opacity: 0.6 });
     const startX = cx + b.baseOffset;
     bg.position.set(startX, 0, b.z);
     group.add(bg);

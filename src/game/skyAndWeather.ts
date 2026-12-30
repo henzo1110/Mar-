@@ -104,22 +104,43 @@ const SKY_FRAG = /* glsl */ `
     col = mix(col, uTopColor, smoothstep(0.22, 0.90, h));
 
     float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-    float halo = pow(sunDot, 7.0) * 0.34 * uSunDiscStrength;
-    float corona = pow(sunDot, 48.0) * 0.52 * uSunDiscStrength;
-    float disc = smoothstep(0.9968, 0.9992, sunDot) * 1.5 * uSunDiscStrength;
-    col += uSunColor * (halo + corona + disc);
+    float halo = pow(sunDot, 6.0) * 0.36 * uSunDiscStrength;
+    float corona = pow(sunDot, 42.0) * 0.55 * uSunDiscStrength;
+    float disc = smoothstep(0.9964, 0.9988, sunDot) * 1.65 * uSunDiscStrength;
+
+    // Stylized diagonal crepuscular sun-ray shafts fanning from sun (visible in Clear / Sunset)
+    vec3 sunRight = normalize(cross(vec3(0.0, 1.0, 0.0), normalize(uSunDir) + vec3(0.001, 0.0, 0.0)));
+    vec3 sunUp = normalize(cross(normalize(uSunDir), sunRight));
+    float rayAngle = atan(dot(dir, sunUp), dot(dir, sunRight));
+    float rays = pow(max(0.0, sin(rayAngle * 7.0 + uTime * 0.08) * 0.5 + 0.5), 3.0);
+    float rayMask = pow(sunDot, 2.6) * smoothstep(0.0, 0.25, h) * 0.16 * uSunDiscStrength;
+    col += uSunColor * (halo + corona + disc + rays * rayMask);
 
     if (h > 0.03) {
-      vec2 cloudUv = (dir.xz / (h + 0.16)) * 1.32 + vec2(uTime * 0.014, uTime * 0.008);
+      vec2 cloudUv = (dir.xz / (h + 0.15)) * 1.24 + vec2(uTime * 0.014, uTime * 0.008);
       float cBase = fbm3(cloudUv);
-      float cover = smoothstep(0.60 - uCloudDensity * 0.36, 0.88 - uCloudDensity * 0.18, cBase);
-      float edgeFade = smoothstep(0.03, 0.24, h);
-      vec3 cloudShadow = mix(uTopColor * 0.72, uMidColor * 0.85, 0.55);
-      vec3 cloudBright = mix(uHorizonColor * 1.12, uSunColor * 1.08, 0.38 + uSunDiscStrength * 0.25);
-      float lit = smoothstep(0.35, 0.85, cBase + sunDot * 0.28);
-      vec3 cloudCol = mix(cloudShadow, cloudBright, lit);
+      float cRim = fbm3(cloudUv + normalize(uSunDir).xz * 0.08);
+      float cover = smoothstep(0.56 - uCloudDensity * 0.34, 0.68 - uCloudDensity * 0.22, cBase);
+      float edgeFade = smoothstep(0.03, 0.22, h);
+
+      // Stepped painterly cumulus cloud shading (cool underside -> warm mid -> cream-gold rim)
+      vec3 cloudShadow = mix(uTopColor * 0.68, uMidColor * 0.78, 0.5);
+      vec3 cloudMid = mix(uHorizonColor * 1.05, vec3(0.98, 0.95, 0.88), 0.45);
+      vec3 cloudBright = mix(vec3(1.0, 0.97, 0.88), uSunColor * 1.12, 0.48 + uSunDiscStrength * 0.18);
+
+      float litRaw = clamp((cBase - cRim) * 2.2 + 0.52 + sunDot * 0.32, 0.0, 1.0);
+      float litMid = smoothstep(0.30, 0.54, litRaw);
+      float litHigh = smoothstep(0.68, 0.84, litRaw);
+      vec3 cloudCol = mix(cloudShadow, cloudMid, litMid);
+      cloudCol = mix(cloudCol, cloudBright, litHigh);
+
+      // Crisp subtle comic-ink cloud underside line
+      float rimLine = smoothstep(0.53 - uCloudDensity * 0.34, 0.58 - uCloudDensity * 0.34, cBase)
+        * (1.0 - smoothstep(0.60 - uCloudDensity * 0.34, 0.67 - uCloudDensity * 0.34, cBase));
+      cloudCol *= (1.0 - rimLine * (1.0 - litMid) * 0.28);
+
       cloudCol += vec3(0.65, 0.80, 1.0) * uLightning * 0.92;
-      col = mix(col, cloudCol, cover * edgeFade * (0.60 + uCloudDensity * 0.32));
+      col = mix(col, cloudCol, cover * edgeFade * (0.76 + uCloudDensity * 0.2));
     }
 
     col += vec3(0.62, 0.78, 1.0) * uLightning * (0.48 + (1.0 - h) * 0.35);

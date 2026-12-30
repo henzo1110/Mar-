@@ -2,7 +2,7 @@ import { BoatModelId, ControlsConfig, SaveData, StageProgress } from './types';
 import { BOAT_SPECS } from './boats';
 
 const STORAGE_KEY = 'mare_bravia_save_v1';
-export const CURRENT_UPDATE_VERSION = '2.0.0';
+export const CURRENT_UPDATE_VERSION = '2.1.0';
 
 const VALID_BOAT_IDS = new Set<BoatModelId>(BOAT_SPECS.map((b) => b.id));
 

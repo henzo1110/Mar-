@@ -15,8 +15,8 @@
     padding: 0;
     overflow: hidden;
     overscroll-behavior: none;
-    background-color: #07111e;
-    color: #f1f5f9;
+    background-color: #060d18;
+    color: #fffbeb;
     font-family: var(--font-sans);
     touch-action: manipulation;
     -webkit-user-select: none;
@@ -57,14 +57,88 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Illustrated Nautical Comic-Arcade Panel System (zero backdrop-filter over WebGL) */
 .hud-panel {
-  background-color: rgba(7, 17, 30, 0.84);
-  border: 1px solid rgba(226, 232, 240, 0.14);
+  background: linear-gradient(180deg, rgba(16, 33, 56, 0.90) 0%, rgba(9, 20, 36, 0.93) 100%);
+  border: 2px solid #040912;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 224, 0.16),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.35),
+    0 3px 0 rgba(3, 7, 14, 0.85);
 }
 
 .hud-panel-strong {
-  background-color: rgba(7, 17, 30, 0.92);
-  border: 1px solid rgba(226, 232, 240, 0.16);
+  background:
+    repeating-linear-gradient(
+      -52deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 6px,
+      transparent 6px,
+      transparent 16px
+    ),
+    linear-gradient(180deg, rgba(16, 34, 58, 0.95) 0%, rgba(8, 18, 32, 0.97) 100%);
+  border: 2px solid #040912;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 224, 0.2),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.42),
+    0 5px 0 rgba(3, 7, 14, 0.9);
+}
+
+.title-ink {
+  font-family: var(--font-display);
+  color: #fffbeb;
+  text-shadow:
+    -2px -2px 0 #040912,
+     2px -2px 0 #040912,
+    -2px  2px 0 #040912,
+     2px  2px 0 #040912,
+     0px  4px 0 #040912,
+     0px  8px 18px rgba(0, 0, 0, 0.65);
+}
+
+.btn-ink-primary {
+  background: linear-gradient(180deg, #fcd34d 0%, #f59e0b 58%, #d97706 100%);
+  border: 2px solid #040912;
+  color: #0b1320;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -2px 0 rgba(120, 53, 15, 0.45),
+    0 3px 0 #040912;
+  transition: transform 90ms ease, filter 120ms ease, box-shadow 90ms ease;
+}
+
+.btn-ink-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.btn-ink-primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 1px 0 #040912;
+}
+
+.btn-ink-secondary {
+  background: linear-gradient(180deg, rgba(30, 52, 82, 0.96) 0%, rgba(15, 30, 50, 0.98) 100%);
+  border: 2px solid #040912;
+  color: #f8fafc;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.38),
+    0 3px 0 #040912;
+  transition: transform 90ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.btn-ink-secondary:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(40, 68, 104, 0.98) 0%, rgba(20, 38, 62, 0.98) 100%);
+  border-color: #fbbf24;
+}
+
+.btn-ink-secondary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 1px 0 #040912;
 }
 
 .landscape-stage {
@@ -72,15 +146,15 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background-color: #07111e;
+  background-color: #060d18;
 }
 
 @media (max-aspect-ratio: 1/1) {
   .landscape-stage {
     width: 100vw;
     height: min(100dvh, calc(100vw * 9 / 16));
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 2px solid #040912;
+    border-bottom: 2px solid #040912;
     box-shadow: 0 0 80px rgba(0, 0, 0, 0.85);
   }
 }

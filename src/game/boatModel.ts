@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BoatLivery, BoatModelId } from './types';
 import { ProceduralTextures } from './textures';
 import { BuiltHullParts, buildVariantHull, createBoatMaterials } from './boatBuilders';
+import { addComicInkLines } from './boatOutline';
 
 export interface BoatRig {
   root: THREE.Group;
@@ -47,6 +48,7 @@ export function createBoatRig(
       beamCones: [],
     };
     buildVariantHull(modelId, hullGroup, mats, track, parts);
+    addComicInkLines(hullGroup, track, { threshold: 24, color: 0x060f1d, opacity: 0.68 });
 
     const shadowGeo = track(new THREE.PlaneGeometry(4.8, 9.0));
     shadowGeo.rotateX(-Math.PI / 2);
@@ -119,18 +121,22 @@ export function createBoatRig(
   const hullMat = track(
     new THREE.MeshPhysicalMaterial({
       color: initialLivery.hull,
-      roughness: 0.18,
-      metalness: 0.15,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.1,
+      map: textures.hullGraphic,
+      bumpMap: textures.hullBump,
+      bumpScale: 0.04,
+      roughness: 0.24,
+      metalness: 0.14,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.14,
     }),
   );
 
   const deckMat = track(
     new THREE.MeshStandardMaterial({
       color: initialLivery.deck,
-      roughness: 0.42,
-      metalness: 0.25,
+      map: textures.deckDetail,
+      roughness: 0.48,
+      metalness: 0.22,
     }),
   );
 
@@ -570,6 +576,8 @@ export function createBoatRig(
   const contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
   contactShadow.position.y = 0.08;
   root.add(contactShadow);
+
+  addComicInkLines(hullGroup, track, { threshold: 24, color: 0x060f1d, opacity: 0.68 });
 
   return {
     root,

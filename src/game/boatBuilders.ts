@@ -35,17 +35,21 @@ export function createBoatMaterials(
     hullMat: track(
       new THREE.MeshPhysicalMaterial({
         color: initialLivery.hull,
-        roughness: 0.18,
-        metalness: 0.16,
-        clearcoat: 0.92,
-        clearcoatRoughness: 0.1,
+        map: textures.hullGraphic,
+        bumpMap: textures.hullBump,
+        bumpScale: 0.04,
+        roughness: 0.24,
+        metalness: 0.14,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.14,
       }),
     ),
     deckMat: track(
       new THREE.MeshStandardMaterial({
         color: initialLivery.deck,
-        roughness: 0.42,
-        metalness: 0.25,
+        map: textures.deckDetail,
+        roughness: 0.48,
+        metalness: 0.22,
       }),
     ),
     stripeMat: track(

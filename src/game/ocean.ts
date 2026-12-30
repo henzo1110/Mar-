@@ -234,22 +234,30 @@ const FRAGMENT_SHADER = /* glsl */ `
     vec3 skyRefl = mix(uSkyHorizon, uSkyTop, pow(skyElev, 0.62));
     skyRefl *= (1.0 + uLightning * 1.15);
 
-    // Subsurface turquoise/emerald glow on sunlit crests vs deep dark troughs
+    // Illustrated layered wave-depth banding (rich painted contrast between deep trough, midtone & sunlit crest)
     float slopeLight = max(dot(N, L), 0.0);
-    float sunWrap = pow(max(dot(V, -L), 0.0), 2.4);
-    float sss = (sunWrap * 0.78 + 0.22) * vCrestFactor * vCrestFactor * (0.45 + uWaveChop * 0.35);
-    vec3 waterBody = mix(uDeepColor, uShallowColor, clamp(vCrestFactor * 0.50 + sss * 0.68, 0.0, 1.0));
-    waterBody *= (0.74 + vCrestFactor * 0.40);
-    waterBody += uShallowColor * slopeLight * 0.16;
+    float sunWrap = pow(max(dot(V, -L), 0.0), 2.2);
+    float sss = (sunWrap * 0.78 + 0.22) * vCrestFactor * vCrestFactor * (0.50 + uWaveChop * 0.35);
+    float bandMix = clamp(vCrestFactor * 0.56 + sss * 0.64, 0.0, 1.0);
+    float steppedBand = mix(bandMix, floor(bandMix * 4.0 + 0.25) / 4.0, 0.32);
+    vec3 waterBody = mix(uDeepColor, uShallowColor, steppedBand);
+    waterBody *= (0.76 + vCrestFactor * 0.42);
+    waterBody += uShallowColor * slopeLight * 0.20;
 
-    vec3 col = mix(waterBody, skyRefl, clamp(fresnel * 0.92, 0.0, 0.88));
+    // Animated graphic caustic shimmer lace across sunlit surface
+    float causticA = abs(vnoise(p1 * 1.45 + vec2(uTime * 0.18, -uTime * 0.14)) - 0.5);
+    float causticB = abs(vnoise(p2 * 1.15 - vec2(uTime * 0.12, uTime * 0.2)) - 0.5);
+    float causticLine = smoothstep(0.08, 0.015, min(causticA, causticB)) * detailFade * (0.35 + vCrestFactor * 0.65);
+    waterBody += mix(uShallowColor, uFoamColor, 0.55) * causticLine * 0.28;
 
-    // Dual-lobe sun specular sparkle (crisp core + smooth sheen)
+    vec3 col = mix(waterBody, skyRefl, clamp(fresnel * 0.88, 0.0, 0.85));
+
+    // Crisp illustrated dual-lobe sun specular glint
     vec3 H = normalize(L + V);
     float NdotH = max(dot(N, H), 0.0);
-    float specSharp = pow(NdotH, 260.0);
-    float specWide = pow(NdotH, 28.0);
-    col += uSunColor * (specSharp * 2.25 + specWide * 0.24);
+    float specSharp = smoothstep(0.985, 0.996, NdotH) * 1.15 + pow(NdotH, 240.0) * 1.4;
+    float specWide = pow(NdotH, 26.0);
+    col += uSunColor * (specSharp + specWide * 0.26);
 
     vec2 rel = vWorldPos.xz - uBoatPos;
 
@@ -267,28 +275,36 @@ const FRAGMENT_SHADER = /* glsl */ `
       col += vec3(0.58, 0.76, 1.0) * (fresnel * uLightning * 0.9 + specWide * uLightning * 0.55);
     }
 
-    // Smooth lacy whitecap foam on steep wave crests
-    float lacy = smoothstep(0.32, 0.78, h0);
-    float steepness = 1.0 - vNormal.y;
-    float crestFoam = smoothstep(0.56 - uWaveChop * 0.22, 0.94, vCrestFactor + h0 * 0.24) * lacy;
-    float slopeFoam = smoothstep(0.14, 0.48, steepness) * lacy * (0.48 + uWaveChop * 0.44);
-    float foam = clamp(crestFoam * 0.82 + slopeFoam * 0.54, 0.0, 0.88);
+    // Drawn crisp wave contour ink line right under crests & breaking foam
+    float inkCrestLine = smoothstep(0.06, 0.01, abs(fract(h0 * 2.2 + vCrestFactor * 1.6) - 0.5)) * detailFade * 0.18;
+    col *= (1.0 - inkCrestLine);
 
-    // Fast Kelvin V-wake + hull collar behind the speedboat
-    if (rel.y > -2.5 && rel.y < 62.0 && uBoatSpeed > 2.0) {
-      float speedNorm = clamp(uBoatSpeed / 36.0, 0.0, 1.2);
+    // Crisp lacy comic-styled whitecap foam on steep wave crests
+    float lacy = smoothstep(0.36, 0.66, h0);
+    float steepness = 1.0 - vNormal.y;
+    float crestFoam = smoothstep(0.54 - uWaveChop * 0.20, 0.86, vCrestFactor + h0 * 0.26) * lacy;
+    float slopeFoam = smoothstep(0.14, 0.44, steepness) * lacy * (0.52 + uWaveChop * 0.42);
+    float foam = clamp(crestFoam * 0.88 + slopeFoam * 0.58, 0.0, 0.92);
+
+    // Fast Kelvin V-wake + hull froth ribbons behind the speedboat
+    if (rel.y > -2.5 && rel.y < 66.0 && uBoatSpeed > 2.0) {
+      float speedNorm = clamp(uBoatSpeed / 34.0, 0.0, 1.25);
       float back = max(0.0, rel.y + 1.8);
       float wakeShift = rel.x + sin(uBoatYaw) * back * 0.08;
-      float armDist = abs(abs(wakeShift) - (1.2 + back * 0.27));
-      float wakeTex = 0.45 + 0.55 * vnoise(vec2(wakeShift * 0.52, back * 0.24 - uTime * 2.5));
-      float kelvinArm = smoothstep(1.45 + back * 0.045, 0.14, armDist) * (1.0 - back / 62.0) * wakeTex;
-      float propWash = smoothstep(1.7 + back * 0.07, 0.0, abs(wakeShift)) * (1.0 - back / 44.0) * wakeTex;
-      float collar = smoothstep(3.15, 1.05, length(vec2(rel.x * 1.45, rel.y * 0.75)));
-      float wakeFoam = max(collar * 0.78, (kelvinArm * 0.82 + propWash * 0.76)) * speedNorm;
-      foam = max(foam, clamp(wakeFoam, 0.0, 0.92));
+      float armDist = abs(abs(wakeShift) - (1.2 + back * 0.28));
+      float wakeTex = smoothstep(0.24, 0.68, vnoise(vec2(wakeShift * 0.58, back * 0.26 - uTime * 2.8)));
+      float kelvinArm = smoothstep(1.55 + back * 0.048, 0.12, armDist) * (1.0 - back / 66.0) * (0.5 + 0.5 * wakeTex);
+      float propWash = smoothstep(1.8 + back * 0.075, 0.0, abs(wakeShift)) * (1.0 - back / 48.0) * (0.45 + 0.55 * wakeTex);
+      float collar = smoothstep(3.25, 1.0, length(vec2(rel.x * 1.42, rel.y * 0.72)));
+      float wakeFoam = max(collar * 0.85, (kelvinArm * 0.90 + propWash * 0.82)) * speedNorm;
+      foam = max(foam, clamp(wakeFoam, 0.0, 0.95));
     }
 
-    col = mix(col, uFoamColor * (0.80 + slopeLight * 0.24 + uLightning * 0.55), foam);
+    // Subtle dark-teal comic rim around thick white foam edges
+    float foamEdgeRim = smoothstep(0.18, 0.34, foam) * (1.0 - smoothstep(0.36, 0.56, foam));
+    col = mix(col, uDeepColor * 0.52, foamEdgeRim * 0.42);
+    float crispFoam = smoothstep(0.32, 0.54, foam);
+    col = mix(col, uFoamColor * (0.86 + slopeLight * 0.18 + uLightning * 0.45), crispFoam);
 
     // Exponential squared fog matching scene.fog + subtle dithering to eliminate banding
     float fogFactor = 1.0 - exp(-pow(vDist * uFogDensity, 2.0));

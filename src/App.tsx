@@ -43,6 +43,9 @@ import {
 } from './game/storage';
 import { BOAT_LIVERIES, ControlsConfig, HudSnapshot, SaveData } from './game/types';
 import { WeatherIcon } from './components/WeatherIcon';
+import bannerOcean from './assets/images/banner_season_ocean_1798655534997.jpg';
+import bannerAmazon from './assets/images/banner_season_amazon_1798655535643.jpg';
+import newsCoverV2 from './assets/images/news_cover_v2_1798655536269.jpg';
 
 type ControlKey = 'left' | 'right' | 'turbo';
 
@@ -530,26 +533,28 @@ export default function App() {
           {/* Compact Top Row */}
           <div className="pointer-events-none absolute top-3 left-4 right-4 z-20 flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="font-display text-2xl sm:text-4xl font-extrabold leading-none tracking-tight text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.65)]">
-                Maré Bravia
-              </h1>
-              <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs font-medium text-slate-100/90 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
+              <div className="flex items-baseline gap-2">
+                <h1 className="title-ink text-2xl sm:text-4xl font-extrabold leading-none tracking-tight italic">
+                  Maré Bravia
+                </h1>
+              </div>
+              <div className="mt-1.5 inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md border border-[#040912] bg-[#091628]/82 px-2 py-0.5 text-[11px] sm:text-xs font-semibold text-amber-50/95 shadow-[0_2px_0_rgba(4,9,18,0.85)]">
                 <span>T{selectedStage.season} · {selectedStage.name}</span>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true" className="text-amber-400">·</span>
                 <span className="inline-flex items-center gap-1">
                   <WeatherIcon kind={selectedStage.weather.kind} className="w-3 h-3" />
                   {selectedStage.weather.label}
                 </span>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true" className="text-amber-400">·</span>
                 <span>{equippedBoat.name}</span>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true" className="text-amber-400">·</span>
                 <span>Bots Nv. {selectedBotTier.level} ({selectedBotTier.label})</span>
               </div>
             </div>
 
             <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
               <div
-                className="hud-panel flex h-9 items-center gap-1 rounded-lg px-2.5 font-display text-xs font-bold text-amber-300 tabular-nums"
+                className="hud-panel flex h-9 items-center gap-1.5 rounded-lg px-2.5 font-display text-xs font-extrabold text-amber-300 tabular-nums"
                 title="Moedas acumuladas"
               >
                 <Coins className="h-3.5 w-3.5 text-amber-400" />
@@ -564,12 +569,11 @@ export default function App() {
                 }}
                 title="Novidades"
                 aria-label="Novidades"
-                className="hud-panel relative flex h-9 w-9 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+                className={`hud-panel flex h-9 w-9 items-center justify-center rounded-lg transition-colors hover:brightness-110 ${
+                  hasUnreadNews ? 'text-amber-300' : 'text-slate-100'
+                }`}
               >
                 <Bell className="h-4 w-4" />
-                {hasUnreadNews && (
-                  <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-400" />
-                )}
               </button>
               <button
                 type="button"
@@ -580,7 +584,7 @@ export default function App() {
                 }}
                 title="Opções"
                 aria-label="Opções"
-                className="hud-panel flex h-9 w-9 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+                className="hud-panel flex h-9 w-9 items-center justify-center rounded-lg text-slate-100 transition-colors hover:brightness-110"
               >
                 <SlidersHorizontal className="h-4 w-4" />
               </button>
@@ -589,7 +593,7 @@ export default function App() {
                 onClick={toggleFullscreen}
                 title={isFullscreen ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'}
                 aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-                className="hud-panel flex h-9 w-9 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+                className="hud-panel flex h-9 w-9 items-center justify-center rounded-lg text-slate-100 transition-colors hover:brightness-110"
               >
                 {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
               </button>
@@ -597,7 +601,7 @@ export default function App() {
                 type="button"
                 onClick={handleToggleMute}
                 aria-label={hud.muted ? 'Ativar som' : 'Silenciar som'}
-                className="hud-panel flex h-9 w-9 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+                className="hud-panel flex h-9 w-9 items-center justify-center rounded-lg text-slate-100 transition-colors hover:brightness-110"
               >
                 {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
               </button>
@@ -608,40 +612,69 @@ export default function App() {
           <div className="absolute bottom-3 left-1/2 z-20 flex w-[min(860px,96%)] -translate-x-1/2 flex-col items-center gap-2">
             {showStages && (
               <div className="hud-panel-strong w-full rounded-xl p-2.5 sm:p-3">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setActiveSeason(1)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                        activeSeason === 1
-                          ? 'border-sky-400/80 bg-sky-500/20 text-white'
-                          : 'border-white/10 bg-slate-900/60 text-slate-300 hover:bg-slate-800/75'
+                {/* Illustrated Season Banner Cards */}
+                <div className="mb-2 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSeason(1)}
+                    className={`relative h-14 sm:h-16 overflow-hidden rounded-lg border-2 text-left transition-transform active:translate-y-[1px] ${
+                      activeSeason === 1
+                        ? 'border-amber-400 shadow-[0_3px_0_#040912]'
+                        : 'border-[#040912] opacity-80 hover:opacity-100'
+                    }`}
+                    style={{ background: 'linear-gradient(135deg, #0c4a6e 0%, #0284c7 100%)' }}
+                  >
+                    <img
+                      src={bannerOcean}
+                      alt="Temporada 1: Oceano"
+                      referrerPolicy="no-referrer"
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-r from-[#061224]/92 via-[#061224]/60 to-transparent" />
+                    <div className="relative z-10 flex h-full flex-col justify-center px-3">
+                      <div className="flex items-center gap-1.5 font-display text-xs sm:text-sm font-extrabold text-amber-50 drop-shadow-[0_2px_0_#040912]">
+                        <Waves className="h-3.5 w-3.5 text-sky-300 shrink-0" />
+                        <span className="truncate">Temporada 1 · Oceano</span>
+                      </div>
+                      <div className="text-[10px] font-semibold text-sky-200 tabular-nums">
+                        {season1CompletedCount}/5 fases concluídas
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveSeason(2)}
+                    className={`relative h-14 sm:h-16 overflow-hidden rounded-lg border-2 text-left transition-transform active:translate-y-[1px] ${
+                      activeSeason === 2
+                        ? 'border-emerald-400 shadow-[0_3px_0_#040912]'
+                        : 'border-[#040912] opacity-80 hover:opacity-100'
+                    }`}
+                    style={{ background: 'linear-gradient(135deg, #064e3b 0%, #15803d 100%)' }}
+                  >
+                    <img
+                      src={bannerAmazon}
+                      alt="Temporada 2: Rio da Amazônia"
+                      referrerPolicy="no-referrer"
+                      className={`absolute inset-0 h-full w-full object-cover ${
+                        season1Completed ? '' : 'grayscale-[0.55] brightness-75'
                       }`}
-                    >
-                      <Waves className="h-3.5 w-3.5 text-sky-300" />
-                      T1 · Oceano ({season1CompletedCount}/5)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveSeason(2)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                        activeSeason === 2
-                          ? 'border-emerald-400/80 bg-emerald-500/20 text-white'
-                          : 'border-white/10 bg-slate-900/60 text-slate-300 hover:bg-slate-800/75'
-                      }`}
-                    >
-                      {season1Completed ? (
-                        <Trees className="h-3.5 w-3.5 text-emerald-300" />
-                      ) : (
-                        <Lock className="h-3.5 w-3.5 text-slate-400" />
-                      )}
-                      T2 · Amazônia
-                    </button>
-                  </div>
-                  <span className="hidden sm:inline truncate text-[11px] text-slate-400">
-                    {selectedStage.subtitle} · Bots Nv. {selectedBotTier.level} ({selectedBotTier.label})
-                  </span>
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-r from-[#061a14]/94 via-[#061a14]/62 to-transparent" />
+                    <div className="relative z-10 flex h-full flex-col justify-center px-3">
+                      <div className="flex items-center gap-1.5 font-display text-xs sm:text-sm font-extrabold text-amber-50 drop-shadow-[0_2px_0_#040912]">
+                        {season1Completed ? (
+                          <Trees className="h-3.5 w-3.5 text-emerald-300 shrink-0" />
+                        ) : (
+                          <Lock className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+                        )}
+                        <span className="truncate">Temporada 2 · Amazônia</span>
+                      </div>
+                      <div className="text-[10px] font-semibold text-emerald-200">
+                        {season1Completed ? '5 fases fluviais desbloqueadas' : `Conclua a T1 para liberar (${season1CompletedCount}/5)`}
+                      </div>
+                    </div>
+                  </button>
                 </div>
 
                 <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
@@ -734,7 +767,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleStartRace(selectedStageId)}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-6 py-2 font-display text-sm font-bold tracking-wide text-slate-950 transition-colors hover:bg-amber-400 active:scale-[0.98] whitespace-nowrap shrink-0"
+                className="btn-ink-primary inline-flex items-center justify-center gap-2 rounded-lg px-6 py-2 font-display text-sm font-extrabold tracking-wide whitespace-nowrap shrink-0"
               >
                 <Play className="h-4 w-4 fill-slate-950" />
                 Play
@@ -743,7 +776,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleOpenShop}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-slate-800/85 px-4 py-2 font-display text-sm font-semibold text-white transition-colors hover:border-amber-400/60 hover:bg-slate-700/85 whitespace-nowrap shrink-0"
+                className="btn-ink-secondary inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 font-display text-sm font-bold whitespace-nowrap shrink-0"
               >
                 <ShoppingBag className="h-4 w-4 text-amber-300 shrink-0" />
                 Loja
@@ -755,10 +788,10 @@ export default function App() {
                   setActiveSeason(selectedStage.season);
                   setShowStages((prev) => !prev);
                 }}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2 font-display text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border-2 px-3.5 py-2 font-display text-sm font-bold transition-transform active:translate-y-[1px] whitespace-nowrap shrink-0 ${
                   showStages
-                    ? 'border-amber-400/80 bg-amber-500/18 text-amber-200'
-                    : 'border-white/12 bg-slate-900/75 text-slate-200 hover:border-white/25 hover:bg-slate-800/80'
+                    ? 'border-amber-400 bg-amber-500/25 text-amber-200 shadow-[0_3px_0_#040912]'
+                    : 'btn-ink-secondary'
                 }`}
               >
                 <Map className="h-4 w-4 shrink-0" />
@@ -772,7 +805,7 @@ export default function App() {
                   setShowNews(false);
                   setShowOptions(true);
                 }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/12 bg-slate-900/75 px-3.5 py-2 font-display text-sm font-semibold text-slate-200 transition-colors hover:border-white/25 hover:bg-slate-800/80 whitespace-nowrap shrink-0"
+                className="btn-ink-secondary inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 font-display text-sm font-bold whitespace-nowrap shrink-0"
               >
                 <SlidersHorizontal className="h-4 w-4 shrink-0" />
                 Opções
@@ -975,7 +1008,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleStartFromShop}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-4 py-1.5 font-display text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400 active:scale-[0.98] whitespace-nowrap shrink-0"
+                        className="btn-ink-primary inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-1.5 font-display text-xs font-extrabold whitespace-nowrap shrink-0"
                       >
                         <Play className="h-3.5 w-3.5 fill-slate-950" />
                         Jogar
@@ -1332,7 +1365,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => engineRef.current?.resume()}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap"
+                className="btn-ink-primary inline-flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-extrabold whitespace-nowrap"
               >
                 <Play className="h-4 w-4 fill-slate-950" />
                 Continuar
@@ -1488,7 +1521,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleStartRace(nextStageId)}
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap"
+                  className="btn-ink-primary inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-extrabold whitespace-nowrap"
                 >
                   <Play className="h-4 w-4 fill-slate-950" />
                   Próxima Fase
@@ -1497,7 +1530,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => engineRef.current?.returnToMenu()}
-                  className="inline-flex flex-1 items-center justify-center rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap"
+                  className="btn-ink-primary inline-flex flex-1 items-center justify-center rounded-lg px-4 py-2.5 text-sm font-extrabold whitespace-nowrap"
                 >
                   Ver Fases
                 </button>
@@ -1645,7 +1678,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowOptions(false)}
-                className="inline-flex items-center justify-center rounded-lg bg-amber-500 px-5 py-2 font-display text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap"
+                className="btn-ink-primary inline-flex items-center justify-center rounded-lg px-5 py-2 font-display text-xs font-extrabold whitespace-nowrap"
               >
                 Concluir
               </button>
@@ -1683,7 +1716,7 @@ export default function App() {
                   setEditingControls(false);
                   setShowOptions(true);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 font-display text-[11px] font-bold text-slate-950 hover:bg-amber-400 whitespace-nowrap"
+                className="btn-ink-primary inline-flex items-center gap-1 rounded-lg px-3 py-1.5 font-display text-[11px] font-extrabold whitespace-nowrap"
               >
                 <Check className="h-3 w-3" />
                 Salvar
@@ -1770,73 +1803,87 @@ export default function App() {
         </div>
       )}
 
-      {/* Launch News / Update Notes Tab */}
+      {/* Launch News / Update Notes Tab with Illustrated Cover Artwork */}
       {showNews && hud.phase === 'menu' && !editingControls && !showOptions && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/62 p-3">
-          <div className="hud-panel-strong w-full max-w-[540px] max-h-[92%] overflow-y-auto rounded-xl p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-amber-400" />
-                <h2 className="font-display text-lg font-extrabold text-white">
-                  Novidades · v2.0
-                </h2>
-              </div>
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#040912]/72 p-3">
+          <div className="hud-panel-strong w-full max-w-[660px] max-h-[94%] overflow-y-auto rounded-xl">
+            {/* Dramatic Illustrated Cover Header */}
+            <div
+              className="relative h-28 sm:h-36 w-full overflow-hidden border-b-2 border-[#040912]"
+              style={{ background: 'linear-gradient(135deg, #0c4a6e 0%, #064e3b 100%)' }}
+            >
+              <img
+                src={newsCoverV2}
+                alt="Atualização Maré Bravia 2.0"
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 h-full w-full object-cover object-center"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#081220] via-[#081220]/40 to-transparent" />
               <button
                 type="button"
                 aria-label="Fechar novidades"
                 onClick={handleCloseNews}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-slate-900/70 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
+                className="hud-panel absolute top-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-lg text-slate-100 hover:brightness-110"
               >
                 <X className="h-4 w-4" />
               </button>
-            </div>
-
-            <div className="mt-3 space-y-2.5 text-left">
-              <div className="flex items-start gap-3 rounded-lg border border-emerald-400/25 bg-emerald-500/10 p-3">
-                <Trees className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" />
-                <div>
-                  <h3 className="font-display text-sm font-bold text-white">
-                    Temporada 2: Rio da Amazônia
-                  </h3>
-                  <p className="mt-0.5 text-xs leading-relaxed text-slate-300">
-                    5 novas fases com selva realista, palafitas, troncos caídos, vitórias-régias e balsas madeireiras. Desbloqueada após concluir a Temporada 1.
-                  </p>
+              <div className="absolute bottom-2.5 left-4 right-12">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300 drop-shadow-[0_1px_0_#040912]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Atualização 2.0 · Novo Visual Ilustrado</span>
                 </div>
-              </div>
-
-              <div className="flex items-start gap-3 rounded-lg border border-amber-400/25 bg-amber-500/10 p-3">
-                <Music className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
-                <div>
-                  <h3 className="font-display text-sm font-bold text-white">
-                    Ajustes de Áudio e Música
-                  </h3>
-                  <p className="mt-0.5 text-xs leading-relaxed text-slate-300">
-                    Novo menu de Opções com trilha sonora própria e controles independentes para Música e Efeitos do motor.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3 rounded-lg border border-sky-400/25 bg-sky-500/10 p-3">
-                <Move className="mt-0.5 h-5 w-5 shrink-0 text-sky-300" />
-                <div>
-                  <h3 className="font-display text-sm font-bold text-white">
-                    Botões Personalizáveis
-                  </h3>
-                  <p className="mt-0.5 text-xs leading-relaxed text-slate-300">
-                    Aumente ou diminua o tamanho dos botões da corrida e arraste direção e turbo para a posição que preferir.
-                  </p>
-                </div>
+                <h2 className="title-ink text-xl sm:text-2xl font-extrabold leading-tight italic">
+                  Novidades da Maré Bravia
+                </h2>
               </div>
             </div>
 
-            <div className="mt-4 flex justify-end">
-              <button
-                type="button"
-                onClick={handleCloseNews}
-                className="inline-flex items-center justify-center rounded-lg bg-amber-500 px-6 py-2 font-display text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap"
-              >
-                Entendi
-              </button>
+            {/* Compact Landscape 3-Column Feature Summary */}
+            <div className="p-3.5 sm:p-4">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-left">
+                <div className="rounded-lg border-2 border-[#040912] bg-[#0d221c]/90 p-2.5 shadow-[0_2px_0_#040912]">
+                  <Trees className="h-4 w-4 text-emerald-300" />
+                  <h3 className="mt-1.5 font-display text-xs font-extrabold text-amber-50">
+                    Temporada 2 · Amazônia
+                  </h3>
+                  <p className="mt-0.5 text-[11px] leading-snug text-slate-300">
+                    5 novas fases com selva, palafitas, troncos, vitórias-régias e balsas. Libera após a Temporada 1.
+                  </p>
+                </div>
+
+                <div className="rounded-lg border-2 border-[#040912] bg-[#1e1b10]/90 p-2.5 shadow-[0_2px_0_#040912]">
+                  <Sparkles className="h-4 w-4 text-amber-300" />
+                  <h3 className="mt-1.5 font-display text-xs font-extrabold text-amber-50">
+                    Novo Gráfico Desenhado
+                  </h3>
+                  <p className="mt-0.5 text-[11px] leading-snug text-slate-300">
+                    Barcos com contorno nítido, pinturas detalhadas, água estilizada e nuvens ilustradas.
+                  </p>
+                </div>
+
+                <div className="rounded-lg border-2 border-[#040912] bg-[#0f1f34]/90 p-2.5 shadow-[0_2px_0_#040912]">
+                  <Move className="h-4 w-4 text-sky-300" />
+                  <h3 className="mt-1.5 font-display text-xs font-extrabold text-amber-50">
+                    Opções e Controles
+                  </h3>
+                  <p className="mt-0.5 text-[11px] leading-snug text-slate-300">
+                    Controle volume da música, efeitos do motor, tamanho dos botões e arraste onde preferir.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-slate-400">
+                  Você pode reabrir esta aba pelo ícone de sino no menu.
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCloseNews}
+                  className="btn-ink-primary inline-flex items-center justify-center rounded-lg px-6 py-2 font-display text-xs font-extrabold whitespace-nowrap shrink-0"
+                >
+                  Jogar Agora
+                </button>
+              </div>
             </div>
           </div>
         </div>
