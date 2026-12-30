@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Bell,
   Camera,
   Check,
   ChevronLeft,
@@ -10,25 +11,53 @@ import {
   Map,
   Maximize2,
   Minimize2,
+  Move,
+  Music,
   Pause,
   Play,
   RotateCcw,
   Shield,
   ShoppingBag,
+  SlidersHorizontal,
+  Sparkles,
   Star,
+  Trees,
   Trophy,
   Volume2,
   VolumeX,
+  Waves,
   Wind,
+  X,
   Zap,
 } from 'lucide-react';
 import { BoatGameEngine } from './game/engine';
 import { BOAT_SPECS, getBoatSpec } from './game/boats';
 import { getBotTierForStage } from './game/bots';
-import { STAGES } from './game/levels';
-import { loadSaveData, persistSaveData } from './game/storage';
-import { BOAT_LIVERIES, HudSnapshot, SaveData } from './game/types';
+import { SEASON_1_STAGES, SEASON_2_STAGES, STAGES } from './game/levels';
+import {
+  CURRENT_UPDATE_VERSION,
+  DEFAULT_CONTROLS_CONFIG,
+  isSeason1Done,
+  loadSaveData,
+  persistSaveData,
+} from './game/storage';
+import { BOAT_LIVERIES, ControlsConfig, HudSnapshot, SaveData } from './game/types';
 import { WeatherIcon } from './components/WeatherIcon';
+
+type ControlKey = 'left' | 'right' | 'turbo';
+
+function formatStageNumber(id: number): string {
+  return String(id).padStart(2, '0');
+}
+
+function cloneDefaultControls(): ControlsConfig {
+  return {
+    buttonScale: DEFAULT_CONTROLS_CONFIG.buttonScale,
+    left: { ...DEFAULT_CONTROLS_CONFIG.left },
+    right: { ...DEFAULT_CONTROLS_CONFIG.right },
+    turbo: { ...DEFAULT_CONTROLS_CONFIG.turbo },
+  };
+}
 
 function formatTime(seconds: number): string {
   const clamped = Math.max(0, seconds);
@@ -88,7 +117,14 @@ export default function App() {
 
   const [save, setSave] = useState<SaveData>(saveRef.current);
   const [selectedStageId, setSelectedStageId] = useState<number>(1);
+  const [activeSeason, setActiveSeason] = useState<1 | 2>(1);
   const [showStages, setShowStages] = useState(false);
+  const [showOptions, setShowOptions] = useState(false);
+  const [editingControls, setEditingControls] = useState(false);
+  const [draggingKey, setDraggingKey] = useState<ControlKey | null>(null);
+  const [showNews, setShowNews] = useState<boolean>(
+    () => saveRef.current.seenUpdateVersion !== CURRENT_UPDATE_VERSION,
+  );
   const [shopBoatIndex, setShopBoatIndex] = useState<number>(() => {
     const idx = BOAT_SPECS.findIndex((b) => b.id === saveRef.current.selectedBoatId);
     return idx >= 0 ? idx : 0;
@@ -177,9 +213,15 @@ export default function App() {
               bestScore: isNewBestScore ? score : prev.bestScore,
             },
           };
-          if (stageId < STAGES.length && nextStages[stageId + 1]) {
+          if (stageId < STAGES.length && nextStages[stageId + 1] && stageId !== 5) {
             nextStages[stageId + 1] = {
               ...nextStages[stageId + 1],
+              unlocked: true,
+            };
+          }
+          if (isSeason1Done(nextStages) && nextStages[6]) {
+            nextStages[6] = {
+              ...nextStages[6],
               unlocked: true,
             };
           }
@@ -206,6 +248,8 @@ export default function App() {
       },
     );
 
+    engine.setSfxVolume(saveRef.current.sfxVolume);
+    engine.setMusicVolume(saveRef.current.musicVolume);
     engineRef.current = engine;
     return () => {
       engine.dispose();
@@ -217,6 +261,7 @@ export default function App() {
     const prog = save.stages[id];
     if (!prog?.unlocked) return;
     setSelectedStageId(id);
+    setActiveSeason(id >= 6 ? 2 : 1);
     engineRef.current?.selectPreviewStage(id);
   };
 
@@ -236,10 +281,95 @@ export default function App() {
     persistSaveData(updated);
   };
 
+  const handleSfxVolumeChange = (volume: number) => {
+    const clamped = Math.max(0, Math.min(1, volume));
+    engineRef.current?.unlockAudio();
+    engineRef.current?.setSfxVolume(clamped);
+    const updated: SaveData = { ...saveRef.current, sfxVolume: clamped };
+    saveRef.current = updated;
+    setSave(updated);
+    persistSaveData(updated);
+  };
+
+  const handleMusicVolumeChange = (volume: number) => {
+    const clamped = Math.max(0, Math.min(1, volume));
+    engineRef.current?.unlockAudio();
+    engineRef.current?.setMusicVolume(clamped);
+    const updated: SaveData = { ...saveRef.current, musicVolume: clamped };
+    saveRef.current = updated;
+    setSave(updated);
+    persistSaveData(updated);
+  };
+
+  const handleButtonScaleChange = (scale: number) => {
+    const clamped = Math.max(0.7, Math.min(1.45, scale));
+    const current = saveRef.current;
+    const updated: SaveData = {
+      ...current,
+      controls: { ...current.controls, buttonScale: clamped },
+    };
+    saveRef.current = updated;
+    setSave(updated);
+    persistSaveData(updated);
+  };
+
+  const handleResetControls = () => {
+    const updated: SaveData = {
+      ...saveRef.current,
+      controls: cloneDefaultControls(),
+    };
+    saveRef.current = updated;
+    setSave(updated);
+    persistSaveData(updated);
+  };
+
+  const handleCloseNews = () => {
+    setShowNews(false);
+    if (saveRef.current.seenUpdateVersion !== CURRENT_UPDATE_VERSION) {
+      const updated: SaveData = {
+        ...saveRef.current,
+        seenUpdateVersion: CURRENT_UPDATE_VERSION,
+      };
+      saveRef.current = updated;
+      setSave(updated);
+      persistSaveData(updated);
+    }
+  };
+
+  const handleControlDragMove = (
+    key: ControlKey,
+    e: React.PointerEvent<HTMLButtonElement>,
+  ) => {
+    if (draggingKey !== key) return;
+    const stageEl = rootRef.current;
+    if (!stageEl) return;
+    const rect = stageEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const xPct = Math.max(6, Math.min(94, ((e.clientX - rect.left) / rect.width) * 100));
+    const yPct = Math.max(18, Math.min(92, ((e.clientY - rect.top) / rect.height) * 100));
+    const current = saveRef.current;
+    const updated: SaveData = {
+      ...current,
+      controls: {
+        ...current.controls,
+        [key]: { x: Math.round(xPct * 10) / 10, y: Math.round(yPct * 10) / 10 },
+      },
+    };
+    saveRef.current = updated;
+    setSave(updated);
+  };
+
+  const handleControlDragEnd = () => {
+    setDraggingKey(null);
+    persistSaveData(saveRef.current);
+  };
+
   const handleOpenShop = () => {
     const currentIdx = BOAT_SPECS.findIndex((b) => b.id === saveRef.current.selectedBoatId);
     setShopBoatIndex(currentIdx >= 0 ? currentIdx : 0);
     setShowStages(false);
+    setShowOptions(false);
+    setShowNews(false);
     engineRef.current?.setShopMode(true, saveRef.current.selectedBoatId);
   };
 
@@ -321,7 +451,6 @@ export default function App() {
 
   const selectedStage = STAGES.find((s) => s.id === selectedStageId) ?? STAGES[0];
   const selectedBotTier = getBotTierForStage(selectedStageId);
-  const selectedProgress = save.stages[selectedStageId];
   const equippedBoat = getBoatSpec(save.selectedBoatId);
   const previewBoat = BOAT_SPECS[shopBoatIndex] ?? BOAT_SPECS[0];
   const isPreviewOwned = save.ownedBoatIds.includes(previewBoat.id);
@@ -329,11 +458,24 @@ export default function App() {
   const canAffordPreview = save.coins >= previewBoat.price;
   const missingCoins = Math.max(0, previewBoat.price - save.coins);
   const ownedCount = save.ownedBoatIds.length;
+  const season1CompletedCount = SEASON_1_STAGES.filter((s) => {
+    const prog = save.stages[s.id];
+    return Boolean(prog && (prog.stars > 0 || typeof prog.bestTime === 'number'));
+  }).length;
+  const season1Completed = isSeason1Done(save.stages);
+  const visibleStages = activeSeason === 1 ? SEASON_1_STAGES : SEASON_2_STAGES;
   const allStagesCompleted = STAGES.every((s) => {
     const prog = save.stages[s.id];
     return Boolean(prog && (prog.stars > 0 || typeof prog.bestTime === 'number'));
   });
-  const nextStageId = selectedStageId < STAGES.length ? selectedStageId + 1 : null;
+  const hasUnreadNews = save.seenUpdateVersion !== CURRENT_UPDATE_VERSION;
+  const nextStageId =
+    hud.stageId < STAGES.length && save.stages[hud.stageId + 1]?.unlocked
+      ? hud.stageId + 1
+      : null;
+  const season2JustUnlocked =
+    hud.phase === 'victory' && hud.stageId <= 5 && season1Completed && !allStagesCompleted;
+  const controlScale = save.controls.buttonScale;
 
   const isLowTime = hud.timeRemaining <= 10 && hud.phase === 'playing';
   const isLowHull = hud.hull <= 30 && hud.phase === 'playing';
@@ -383,7 +525,7 @@ export default function App() {
       )}
 
       {/* Main Menu (Landscape Layout) */}
-      {hud.phase === 'menu' && (
+      {hud.phase === 'menu' && !editingControls && (
         <>
           {/* Compact Top Row */}
           <div className="pointer-events-none absolute top-3 left-4 right-4 z-20 flex items-start justify-between gap-3">
@@ -392,7 +534,7 @@ export default function App() {
                 Maré Bravia
               </h1>
               <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs font-medium text-slate-100/90 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
-                <span>{selectedStage.name}</span>
+                <span>T{selectedStage.season} · {selectedStage.name}</span>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1">
                   <WeatherIcon kind={selectedStage.weather.kind} className="w-3 h-3" />
@@ -413,6 +555,35 @@ export default function App() {
                 <Coins className="h-3.5 w-3.5 text-amber-400" />
                 <span>{save.coins.toLocaleString('pt-BR')}</span>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOptions(false);
+                  setShowStages(false);
+                  setShowNews(true);
+                }}
+                title="Novidades"
+                aria-label="Novidades"
+                className="hud-panel relative flex h-9 w-9 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+              >
+                <Bell className="h-4 w-4" />
+                {hasUnreadNews && (
+                  <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-400" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowNews(false);
+                  setShowStages(false);
+                  setShowOptions(true);
+                }}
+                title="Opções"
+                aria-label="Opções"
+                className="hud-panel flex h-9 w-9 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+              </button>
               <button
                 type="button"
                 onClick={toggleFullscreen}
@@ -437,18 +608,52 @@ export default function App() {
           <div className="absolute bottom-3 left-1/2 z-20 flex w-[min(860px,96%)] -translate-x-1/2 flex-col items-center gap-2">
             {showStages && (
               <div className="hud-panel-strong w-full rounded-xl p-2.5 sm:p-3">
-                <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-300">
-                  <span className="font-semibold text-white">Selecionar Fase</span>
-                  <span className="truncate text-slate-400">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveSeason(1)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        activeSeason === 1
+                          ? 'border-sky-400/80 bg-sky-500/20 text-white'
+                          : 'border-white/10 bg-slate-900/60 text-slate-300 hover:bg-slate-800/75'
+                      }`}
+                    >
+                      <Waves className="h-3.5 w-3.5 text-sky-300" />
+                      T1 · Oceano ({season1CompletedCount}/5)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSeason(2)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        activeSeason === 2
+                          ? 'border-emerald-400/80 bg-emerald-500/20 text-white'
+                          : 'border-white/10 bg-slate-900/60 text-slate-300 hover:bg-slate-800/75'
+                      }`}
+                    >
+                      {season1Completed ? (
+                        <Trees className="h-3.5 w-3.5 text-emerald-300" />
+                      ) : (
+                        <Lock className="h-3.5 w-3.5 text-slate-400" />
+                      )}
+                      T2 · Amazônia
+                    </button>
+                  </div>
+                  <span className="hidden sm:inline truncate text-[11px] text-slate-400">
                     {selectedStage.subtitle} · Bots Nv. {selectedBotTier.level} ({selectedBotTier.label})
                   </span>
                 </div>
+
                 <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
-                  {STAGES.map((stage) => {
+                  {visibleStages.map((stage) => {
                     const prog = save.stages[stage.id];
                     const stageBotTier = getBotTierForStage(stage.id);
-                    const unlocked = Boolean(prog?.unlocked);
+                    const unlocked =
+                      stage.season === 1
+                        ? Boolean(prog?.unlocked)
+                        : season1Completed && Boolean(prog?.unlocked);
                     const active = stage.id === selectedStageId;
+                    const isAmazonStage = stage.biome === 'amazon';
                     return (
                       <button
                         key={stage.id}
@@ -457,7 +662,9 @@ export default function App() {
                         onClick={() => handleSelectStage(stage.id)}
                         className={`flex flex-col justify-between rounded-lg border px-2 py-1.5 text-left transition-colors ${
                           active
-                            ? 'border-amber-400/90 bg-amber-500/16 text-white'
+                            ? isAmazonStage
+                              ? 'border-emerald-400/90 bg-emerald-500/18 text-white'
+                              : 'border-amber-400/90 bg-amber-500/16 text-white'
                             : unlocked
                               ? 'border-white/10 bg-slate-900/65 text-slate-200 hover:border-white/25 hover:bg-slate-800/75'
                               : 'cursor-not-allowed border-white/5 bg-slate-950/55 text-slate-500'
@@ -465,12 +672,18 @@ export default function App() {
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-display text-[10px] font-bold tabular-nums opacity-80">
-                            0{stage.id}
+                            {formatStageNumber(stage.id)}
                           </span>
                           {unlocked ? (
                             <WeatherIcon
                               kind={stage.weather.kind}
-                              className={`h-3 w-3 ${active ? 'text-amber-300' : 'text-slate-300'}`}
+                              className={`h-3 w-3 ${
+                                active
+                                  ? isAmazonStage
+                                    ? 'text-emerald-300'
+                                    : 'text-amber-300'
+                                  : 'text-slate-300'
+                              }`}
                             />
                           ) : (
                             <Lock className="h-3 w-3 text-slate-500" />
@@ -500,10 +713,18 @@ export default function App() {
                     );
                   })}
                 </div>
+
+                {activeSeason === 2 && !season1Completed && (
+                  <div className="mt-1.5 flex items-center justify-center gap-1.5 border-t border-white/10 pt-1.5 text-[11px] font-medium text-emerald-300/90">
+                    <Lock className="h-3 w-3 shrink-0" />
+                    <span>Conclua as 5 fases da Temporada 1 (Oceano) para desbloquear o Rio da Amazônia ({season1CompletedCount}/5)</span>
+                  </div>
+                )}
+
                 {allStagesCompleted && (
                   <div className="mt-1.5 flex items-center justify-center gap-1.5 border-t border-white/10 pt-1.5 text-[11px] font-medium text-amber-300">
                     <Trophy className="h-3 w-3 shrink-0 text-amber-400" />
-                    <span>Todas as fases concluídas · Novas fases chegarão em breve!</span>
+                    <span>Todas as temporadas concluídas · Novas fases chegarão em breve!</span>
                   </div>
                 )}
               </div>
@@ -525,12 +746,15 @@ export default function App() {
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-slate-800/85 px-4 py-2 font-display text-sm font-semibold text-white transition-colors hover:border-amber-400/60 hover:bg-slate-700/85 whitespace-nowrap shrink-0"
               >
                 <ShoppingBag className="h-4 w-4 text-amber-300 shrink-0" />
-                Loja de Barcos
+                Loja
               </button>
 
               <button
                 type="button"
-                onClick={() => setShowStages((prev) => !prev)}
+                onClick={() => {
+                  setActiveSeason(selectedStage.season);
+                  setShowStages((prev) => !prev);
+                }}
                 className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2 font-display text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   showStages
                     ? 'border-amber-400/80 bg-amber-500/18 text-amber-200'
@@ -538,7 +762,20 @@ export default function App() {
                 }`}
               >
                 <Map className="h-4 w-4 shrink-0" />
-                Fase 0{selectedStage.id}
+                Fase {formatStageNumber(selectedStage.id)}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowStages(false);
+                  setShowNews(false);
+                  setShowOptions(true);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/12 bg-slate-900/75 px-3.5 py-2 font-display text-sm font-semibold text-slate-200 transition-colors hover:border-white/25 hover:bg-slate-800/80 whitespace-nowrap shrink-0"
+              >
+                <SlidersHorizontal className="h-4 w-4 shrink-0" />
+                Opções
               </button>
             </div>
           </div>
@@ -918,71 +1155,9 @@ export default function App() {
             </div>
           )}
 
-          {/* Bottom Landscape Baseline: Steer Left | Telemetry Center | Turbo Right */}
-          <div
-            onContextMenu={(e) => e.preventDefault()}
-            className="touch-control pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex items-end justify-between gap-2"
-          >
-            {/* Left / Right Steering Controls */}
-            <div className="pointer-events-auto flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                aria-label="Virar à esquerda"
-                onContextMenu={(e) => e.preventDefault()}
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.dataset.pressed = 'true';
-                  e.currentTarget.setPointerCapture?.(e.pointerId);
-                  engineRef.current?.setTouchInput({ left: true });
-                }}
-                onPointerUp={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.dataset.pressed = 'false';
-                  engineRef.current?.setTouchInput({ left: false });
-                }}
-                onPointerCancel={(e) => {
-                  e.currentTarget.dataset.pressed = 'false';
-                  engineRef.current?.setTouchInput({ left: false });
-                }}
-                onLostPointerCapture={(e) => {
-                  e.currentTarget.dataset.pressed = 'false';
-                  engineRef.current?.setTouchInput({ left: false });
-                }}
-                className="touch-control hud-panel-strong flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-xl text-white data-[pressed=true]:bg-amber-500/40 data-[pressed=true]:border-amber-400"
-              >
-                <ChevronLeft className="pointer-events-none h-7 w-7 sm:h-8 sm:w-8" />
-              </button>
-              <button
-                type="button"
-                aria-label="Virar à direita"
-                onContextMenu={(e) => e.preventDefault()}
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.dataset.pressed = 'true';
-                  e.currentTarget.setPointerCapture?.(e.pointerId);
-                  engineRef.current?.setTouchInput({ right: true });
-                }}
-                onPointerUp={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.dataset.pressed = 'false';
-                  engineRef.current?.setTouchInput({ right: false });
-                }}
-                onPointerCancel={(e) => {
-                  e.currentTarget.dataset.pressed = 'false';
-                  engineRef.current?.setTouchInput({ right: false });
-                }}
-                onLostPointerCapture={(e) => {
-                  e.currentTarget.dataset.pressed = 'false';
-                  engineRef.current?.setTouchInput({ right: false });
-                }}
-                className="touch-control hud-panel-strong flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-xl text-white data-[pressed=true]:bg-amber-500/40 data-[pressed=true]:border-amber-400"
-              >
-                <ChevronRight className="pointer-events-none h-7 w-7 sm:h-8 sm:w-8" />
-              </button>
-            </div>
-
-            {/* Center Compact Telemetry Cluster */}
-            <div className="pointer-events-none hud-panel flex flex-1 max-w-[330px] items-center gap-2.5 sm:gap-3.5 rounded-xl px-3 py-1.5 sm:py-2">
+          {/* Bottom Center Compact Telemetry Cluster */}
+          <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 w-[min(330px,52%)] -translate-x-1/2">
+            <div className="hud-panel flex items-center gap-2.5 sm:gap-3.5 rounded-xl px-3 py-1.5 sm:py-2">
               <div className="min-w-[46px] text-center shrink-0">
                 <div className="font-display text-xl sm:text-2xl font-extrabold tabular-nums leading-none text-white">
                   {hud.speedKmh}
@@ -1038,39 +1213,110 @@ export default function App() {
                 </div>
               </div>
             </div>
-
-            {/* Right Turbo Button */}
-            <button
-              type="button"
-              aria-label="Ativar Turbo"
-              onContextMenu={(e) => e.preventDefault()}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.currentTarget.dataset.pressed = 'true';
-                e.currentTarget.setPointerCapture?.(e.pointerId);
-                engineRef.current?.setTouchInput({ boost: true });
-              }}
-              onPointerUp={(e) => {
-                e.preventDefault();
-                e.currentTarget.dataset.pressed = 'false';
-                engineRef.current?.setTouchInput({ boost: false });
-              }}
-              onPointerCancel={(e) => {
-                e.currentTarget.dataset.pressed = 'false';
-                engineRef.current?.setTouchInput({ boost: false });
-              }}
-              onLostPointerCapture={(e) => {
-                e.currentTarget.dataset.pressed = 'false';
-                engineRef.current?.setTouchInput({ boost: false });
-              }}
-              className="touch-control pointer-events-auto hud-panel-strong flex h-14 w-20 sm:h-16 sm:w-24 flex-col items-center justify-center rounded-xl border-amber-400/50 text-amber-300 data-[pressed=true]:bg-amber-500/40 data-[pressed=true]:border-amber-300 shrink-0"
-            >
-              <Zap className="pointer-events-none h-5 w-5" />
-              <span className="pointer-events-none font-display text-[10px] sm:text-[11px] font-bold tabular-nums">
-                TURBO
-              </span>
-            </button>
           </div>
+
+          {/* Customizable Positioned Touch Controls */}
+          <button
+            type="button"
+            aria-label="Virar à esquerda"
+            onContextMenu={(e) => e.preventDefault()}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.currentTarget.dataset.pressed = 'true';
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              engineRef.current?.setTouchInput({ left: true });
+            }}
+            onPointerUp={(e) => {
+              e.preventDefault();
+              e.currentTarget.dataset.pressed = 'false';
+              engineRef.current?.setTouchInput({ left: false });
+            }}
+            onPointerCancel={(e) => {
+              e.currentTarget.dataset.pressed = 'false';
+              engineRef.current?.setTouchInput({ left: false });
+            }}
+            onLostPointerCapture={(e) => {
+              e.currentTarget.dataset.pressed = 'false';
+              engineRef.current?.setTouchInput({ left: false });
+            }}
+            style={{
+              left: `${save.controls.left.x}%`,
+              top: `${save.controls.left.y}%`,
+              transform: `translate(-50%, -50%) scale(${controlScale})`,
+            }}
+            className="touch-control hud-panel-strong absolute z-20 flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-xl text-white data-[pressed=true]:bg-amber-500/40 data-[pressed=true]:border-amber-400"
+          >
+            <ChevronLeft className="pointer-events-none h-7 w-7 sm:h-8 sm:w-8" />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Virar à direita"
+            onContextMenu={(e) => e.preventDefault()}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.currentTarget.dataset.pressed = 'true';
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              engineRef.current?.setTouchInput({ right: true });
+            }}
+            onPointerUp={(e) => {
+              e.preventDefault();
+              e.currentTarget.dataset.pressed = 'false';
+              engineRef.current?.setTouchInput({ right: false });
+            }}
+            onPointerCancel={(e) => {
+              e.currentTarget.dataset.pressed = 'false';
+              engineRef.current?.setTouchInput({ right: false });
+            }}
+            onLostPointerCapture={(e) => {
+              e.currentTarget.dataset.pressed = 'false';
+              engineRef.current?.setTouchInput({ right: false });
+            }}
+            style={{
+              left: `${save.controls.right.x}%`,
+              top: `${save.controls.right.y}%`,
+              transform: `translate(-50%, -50%) scale(${controlScale})`,
+            }}
+            className="touch-control hud-panel-strong absolute z-20 flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-xl text-white data-[pressed=true]:bg-amber-500/40 data-[pressed=true]:border-amber-400"
+          >
+            <ChevronRight className="pointer-events-none h-7 w-7 sm:h-8 sm:w-8" />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Ativar Turbo"
+            onContextMenu={(e) => e.preventDefault()}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.currentTarget.dataset.pressed = 'true';
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              engineRef.current?.setTouchInput({ boost: true });
+            }}
+            onPointerUp={(e) => {
+              e.preventDefault();
+              e.currentTarget.dataset.pressed = 'false';
+              engineRef.current?.setTouchInput({ boost: false });
+            }}
+            onPointerCancel={(e) => {
+              e.currentTarget.dataset.pressed = 'false';
+              engineRef.current?.setTouchInput({ boost: false });
+            }}
+            onLostPointerCapture={(e) => {
+              e.currentTarget.dataset.pressed = 'false';
+              engineRef.current?.setTouchInput({ boost: false });
+            }}
+            style={{
+              left: `${save.controls.turbo.x}%`,
+              top: `${save.controls.turbo.y}%`,
+              transform: `translate(-50%, -50%) scale(${controlScale})`,
+            }}
+            className="touch-control hud-panel-strong absolute z-20 flex h-14 w-20 sm:h-16 sm:w-24 flex-col items-center justify-center rounded-xl border-amber-400/50 text-amber-300 data-[pressed=true]:bg-amber-500/40 data-[pressed=true]:border-amber-300"
+          >
+            <Zap className="pointer-events-none h-5 w-5" />
+            <span className="pointer-events-none font-display text-[10px] sm:text-[11px] font-bold tabular-nums">
+              TURBO
+            </span>
+          </button>
         </>
       )}
 
@@ -1215,8 +1461,15 @@ export default function App() {
               </div>
             )}
 
+            {season2JustUnlocked && (
+              <div className="mt-3 flex items-center justify-center gap-2 rounded-lg border border-emerald-400/40 bg-emerald-500/14 px-3.5 py-2 text-xs sm:text-sm font-semibold text-emerald-200">
+                <Trees className="h-4 w-4 shrink-0 text-emerald-300" />
+                <span>Temporada 2 desbloqueada: Rio da Amazônia!</span>
+              </div>
+            )}
+
             {hud.phase === 'victory' && allStagesCompleted && (
-              <div className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-amber-400/35 bg-amber-500/12 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-amber-200">
+              <div className="mt-3 flex items-center justify-center gap-2 rounded-lg border border-amber-400/35 bg-amber-500/12 px-3.5 py-2 text-xs sm:text-sm font-medium text-amber-200">
                 <Trophy className="h-4 w-4 shrink-0 text-amber-400" />
                 <span>Todas as fases concluídas! Novas fases chegarão em breve.</span>
               </div>
@@ -1258,6 +1511,333 @@ export default function App() {
             >
               Voltar ao menu principal
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Options Modal (Volume + Button Size + Drag Controls Entry) */}
+      {showOptions && hud.phase === 'menu' && !editingControls && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/60 p-3">
+          <div className="hud-panel-strong w-full max-w-[540px] max-h-[92%] overflow-y-auto rounded-xl p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="h-4 w-4 text-amber-400" />
+                <h2 className="font-display text-lg font-extrabold text-white">Opções</h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar opções"
+                onClick={() => setShowOptions(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-slate-900/70 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Audio Volume Controls */}
+            <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="rounded-lg border border-white/10 bg-slate-900/55 p-3">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-200">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Music className="h-3.5 w-3.5 text-amber-300" />
+                    Música
+                  </span>
+                  <span className="font-display tabular-nums text-amber-300">
+                    {Math.round(save.musicVolume * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={Math.round(save.musicVolume * 100)}
+                  onChange={(e) => handleMusicVolumeChange(Number(e.target.value) / 100)}
+                  className="mt-2.5 h-2 w-full cursor-pointer accent-amber-400"
+                />
+              </label>
+
+              <label className="rounded-lg border border-white/10 bg-slate-900/55 p-3">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-200">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Volume2 className="h-3.5 w-3.5 text-sky-300" />
+                    Efeitos e Motor
+                  </span>
+                  <span className="font-display tabular-nums text-sky-300">
+                    {Math.round(save.sfxVolume * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={Math.round(save.sfxVolume * 100)}
+                  onChange={(e) => handleSfxVolumeChange(Number(e.target.value) / 100)}
+                  className="mt-2.5 h-2 w-full cursor-pointer accent-sky-400"
+                />
+              </label>
+            </div>
+
+            {/* Button Size Control + Live Preview */}
+            <div className="mt-3 rounded-lg border border-white/10 bg-slate-900/55 p-3">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-200">
+                <span>Tamanho dos Botões da Corrida</span>
+                <span className="font-display tabular-nums text-amber-300">
+                  {Math.round(controlScale * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={70}
+                max={145}
+                step={5}
+                value={Math.round(controlScale * 100)}
+                onChange={(e) => handleButtonScaleChange(Number(e.target.value) / 100)}
+                className="mt-2 h-2 w-full cursor-pointer accent-amber-400"
+              />
+              <div className="mt-2.5 flex items-center justify-center gap-4 py-1">
+                <div
+                  style={{ transform: `scale(${Math.min(1.25, controlScale)})` }}
+                  className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 bg-slate-800/85 text-white transition-transform"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </div>
+                <div
+                  style={{ transform: `scale(${Math.min(1.25, controlScale)})` }}
+                  className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 bg-slate-800/85 text-white transition-transform"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </div>
+                <div
+                  style={{ transform: `scale(${Math.min(1.25, controlScale)})` }}
+                  className="flex h-10 w-16 flex-col items-center justify-center rounded-lg border border-amber-400/55 bg-slate-800/85 text-amber-300 transition-transform"
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  <span className="font-display text-[8px] font-bold">TURBO</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptions(false);
+                    setEditingControls(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/50 bg-sky-500/18 px-3.5 py-2 font-display text-xs font-bold text-sky-200 transition-colors hover:bg-sky-500/30 whitespace-nowrap"
+                >
+                  <Move className="h-3.5 w-3.5" />
+                  Mover Botões
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetControls}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-slate-900/75 px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white whitespace-nowrap"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Restaurar Padrão
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowOptions(false)}
+                className="inline-flex items-center justify-center rounded-lg bg-amber-500 px-5 py-2 font-display text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap"
+              >
+                Concluir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Interactive Drag-and-Drop Button Position Editor */}
+      {editingControls && (
+        <div
+          onContextMenu={(e) => e.preventDefault()}
+          className="touch-control absolute inset-0 z-40 bg-slate-950/35"
+        >
+          <div className="absolute top-3 left-1/2 z-50 flex w-[min(600px,94%)] -translate-x-1/2 items-center justify-between gap-2 rounded-xl border border-white/15 bg-slate-950/88 px-3.5 py-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Move className="h-4 w-4 text-amber-400 shrink-0" />
+              <span className="truncate text-xs font-semibold text-white">
+                Arraste os botões para posicionar
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleResetControls}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-slate-800/85 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700 whitespace-nowrap"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Restaurar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  persistSaveData(saveRef.current);
+                  setEditingControls(false);
+                  setShowOptions(true);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 font-display text-[11px] font-bold text-slate-950 hover:bg-amber-400 whitespace-nowrap"
+              >
+                <Check className="h-3 w-3" />
+                Salvar
+              </button>
+            </div>
+          </div>
+
+          {/* Reference guide for the telemetry cluster */}
+          <div className="pointer-events-none absolute bottom-3 left-1/2 w-[min(330px,52%)] -translate-x-1/2 rounded-xl border border-dashed border-white/30 bg-slate-900/35 px-3 py-3 text-center text-[10px] font-medium text-slate-300">
+            Painel (Velocidade · Turbo · Casco)
+          </div>
+
+          <button
+            type="button"
+            aria-label="Mover botão esquerdo"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              setDraggingKey('left');
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            }}
+            onPointerMove={(e) => handleControlDragMove('left', e)}
+            onPointerUp={handleControlDragEnd}
+            onPointerCancel={handleControlDragEnd}
+            style={{
+              left: `${save.controls.left.x}%`,
+              top: `${save.controls.left.y}%`,
+              transform: `translate(-50%, -50%) scale(${controlScale})`,
+            }}
+            className={`touch-control hud-panel-strong absolute flex h-14 w-14 sm:h-16 sm:w-16 cursor-grab items-center justify-center rounded-xl text-white active:cursor-grabbing ${
+              draggingKey === 'left' ? 'border-amber-400 bg-amber-500/35' : 'border-sky-400/70'
+            }`}
+          >
+            <ChevronLeft className="pointer-events-none h-7 w-7 sm:h-8 sm:w-8" />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Mover botão direito"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              setDraggingKey('right');
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            }}
+            onPointerMove={(e) => handleControlDragMove('right', e)}
+            onPointerUp={handleControlDragEnd}
+            onPointerCancel={handleControlDragEnd}
+            style={{
+              left: `${save.controls.right.x}%`,
+              top: `${save.controls.right.y}%`,
+              transform: `translate(-50%, -50%) scale(${controlScale})`,
+            }}
+            className={`touch-control hud-panel-strong absolute flex h-14 w-14 sm:h-16 sm:w-16 cursor-grab items-center justify-center rounded-xl text-white active:cursor-grabbing ${
+              draggingKey === 'right' ? 'border-amber-400 bg-amber-500/35' : 'border-sky-400/70'
+            }`}
+          >
+            <ChevronRight className="pointer-events-none h-7 w-7 sm:h-8 sm:w-8" />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Mover botão Turbo"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              setDraggingKey('turbo');
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            }}
+            onPointerMove={(e) => handleControlDragMove('turbo', e)}
+            onPointerUp={handleControlDragEnd}
+            onPointerCancel={handleControlDragEnd}
+            style={{
+              left: `${save.controls.turbo.x}%`,
+              top: `${save.controls.turbo.y}%`,
+              transform: `translate(-50%, -50%) scale(${controlScale})`,
+            }}
+            className={`touch-control hud-panel-strong absolute flex h-14 w-20 sm:h-16 sm:w-24 cursor-grab flex-col items-center justify-center rounded-xl text-amber-300 active:cursor-grabbing ${
+              draggingKey === 'turbo' ? 'border-amber-300 bg-amber-500/35' : 'border-amber-400/70'
+            }`}
+          >
+            <Zap className="pointer-events-none h-5 w-5" />
+            <span className="pointer-events-none font-display text-[10px] sm:text-[11px] font-bold">
+              TURBO
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Launch News / Update Notes Tab */}
+      {showNews && hud.phase === 'menu' && !editingControls && !showOptions && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/62 p-3">
+          <div className="hud-panel-strong w-full max-w-[540px] max-h-[92%] overflow-y-auto rounded-xl p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-amber-400" />
+                <h2 className="font-display text-lg font-extrabold text-white">
+                  Novidades · v2.0
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar novidades"
+                onClick={handleCloseNews}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-slate-900/70 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-3 space-y-2.5 text-left">
+              <div className="flex items-start gap-3 rounded-lg border border-emerald-400/25 bg-emerald-500/10 p-3">
+                <Trees className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" />
+                <div>
+                  <h3 className="font-display text-sm font-bold text-white">
+                    Temporada 2: Rio da Amazônia
+                  </h3>
+                  <p className="mt-0.5 text-xs leading-relaxed text-slate-300">
+                    5 novas fases com selva realista, palafitas, troncos caídos, vitórias-régias e balsas madeireiras. Desbloqueada após concluir a Temporada 1.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 rounded-lg border border-amber-400/25 bg-amber-500/10 p-3">
+                <Music className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
+                <div>
+                  <h3 className="font-display text-sm font-bold text-white">
+                    Ajustes de Áudio e Música
+                  </h3>
+                  <p className="mt-0.5 text-xs leading-relaxed text-slate-300">
+                    Novo menu de Opções com trilha sonora própria e controles independentes para Música e Efeitos do motor.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 rounded-lg border border-sky-400/25 bg-sky-500/10 p-3">
+                <Move className="mt-0.5 h-5 w-5 shrink-0 text-sky-300" />
+                <div>
+                  <h3 className="font-display text-sm font-bold text-white">
+                    Botões Personalizáveis
+                  </h3>
+                  <p className="mt-0.5 text-xs leading-relaxed text-slate-300">
+                    Aumente ou diminua o tamanho dos botões da corrida e arraste direção e turbo para a posição que preferir.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                onClick={handleCloseNews}
+                className="inline-flex items-center justify-center rounded-lg bg-amber-500 px-6 py-2 font-display text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap"
+              >
+                Entendi
+              </button>
+            </div>
           </div>
         </div>
       )}

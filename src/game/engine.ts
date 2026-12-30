@@ -409,6 +409,18 @@ export class BoatGameEngine {
     return next;
   }
 
+  public setSfxVolume(vol: number): void {
+    this.audio.setSfxVolume(vol);
+  }
+
+  public setMusicVolume(vol: number): void {
+    this.audio.setMusicVolume(vol);
+  }
+
+  public unlockAudio(): void {
+    this.audio.unlock();
+  }
+
   public cycleCameraMode(): void {
     const order: CameraMode[] = ['chase', 'close', 'cockpit'];
     const idx = (order.indexOf(this.cameraMode) + 1) % order.length;
@@ -502,6 +514,7 @@ export class BoatGameEngine {
     this.ocean.applyWeather(w);
     this.sky.applyWeather(w);
     this.boat.setSpotlightIntensity(w.boatLightIntensity);
+    this.audio.setBiomeTheme(found.biome === 'amazon');
     this.lightningTimer = w.lightningInterval > 0 ? w.lightningInterval * 0.6 : 999;
     this.lightningFlash = 0;
   }
@@ -1170,11 +1183,17 @@ export class BoatGameEngine {
       b.mesh.rotation.x = Math.cos(this.worldTime * 1.5 + b.phase) * 0.1;
     }
 
+    const isAmazon = this.stage.biome === 'amazon';
     for (const m of this.stageWorld.mines) {
       if (!m.active) continue;
       const wy = sampleWaveHeight(m.x, m.z, this.worldTime, w.waveAmp, w.waveFreq, w.waveSpeed, w.waveChop);
-      m.mesh.position.y = wy - 0.15;
-      m.mesh.rotation.y += dt * 0.45;
+      m.mesh.position.y = wy - (isAmazon ? 0.1 : 0.15);
+      if (isAmazon) {
+        m.mesh.rotation.z = Math.sin(this.worldTime * 1.15 + m.phase) * 0.065;
+        m.mesh.rotation.x = Math.cos(this.worldTime * 0.85 + m.phase) * 0.04;
+      } else {
+        m.mesh.rotation.y += dt * 0.45;
+      }
     }
 
     for (const r of this.stageWorld.ramps) {

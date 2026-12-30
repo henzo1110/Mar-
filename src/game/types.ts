@@ -157,8 +157,12 @@ export interface StageBarge {
   width: number;
 }
 
+export type BiomeKind = 'ocean' | 'amazon';
+
 export interface StageDefinition {
   id: number;
+  season: 1 | 2;
+  biome: BiomeKind;
   slug: string;
   name: string;
   subtitle: string;
@@ -177,6 +181,18 @@ export interface StageDefinition {
   barges: StageBarge[];
 }
 
+export interface ControlPosition {
+  x: number; // percentage 0..100 from left
+  y: number; // percentage 0..100 from top
+}
+
+export interface ControlsConfig {
+  buttonScale: number; // 0.7..1.45
+  left: ControlPosition;
+  right: ControlPosition;
+  turbo: ControlPosition;
+}
+
 export interface StageProgress {
   unlocked: boolean;
   stars: number; // 0..3
@@ -191,6 +207,10 @@ export interface SaveData {
   ownedBoatIds: BoatModelId[];
   coins: number;
   muted: boolean;
+  sfxVolume: number; // 0..1
+  musicVolume: number; // 0..1
+  controls: ControlsConfig;
+  seenUpdateVersion: string;
 }
 
 export interface RacerStanding {
