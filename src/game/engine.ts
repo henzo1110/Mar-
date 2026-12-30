@@ -166,6 +166,7 @@ export class BoatGameEngine {
   private keyDownHandler: (e: KeyboardEvent) => void;
   private keyUpHandler: (e: KeyboardEvent) => void;
   private resizeHandler: () => void;
+  private resizeObserver: ResizeObserver | null = null;
   private contextLostHandler: (e: Event) => void;
   private sprayAccum = 0;
 
@@ -217,12 +218,11 @@ export class BoatGameEngine {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(
-      62,
-      (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight),
-      0.5,
-      560,
-    );
+    const initW = container.clientWidth || window.innerWidth;
+    const initH = Math.max(1, container.clientHeight || window.innerHeight);
+    const initAspect = initW / initH;
+    const initFov = initAspect < 1 ? 62 + THREE.MathUtils.clamp((1 - initAspect) * 34, 0, 16) : 62;
+    this.camera = new THREE.PerspectiveCamera(initFov, initAspect, 0.5, 560);
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.textures = createProceduralTextures(maxAniso);
@@ -289,6 +289,10 @@ export class BoatGameEngine {
     window.addEventListener('keydown', this.keyDownHandler);
     window.addEventListener('keyup', this.keyUpHandler);
     window.addEventListener('resize', this.resizeHandler);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.handleResize());
+      this.resizeObserver.observe(container);
+    }
     this.renderer.domElement.addEventListener('webglcontextlost', this.contextLostHandler);
 
     this.emitHud();
@@ -1229,31 +1233,37 @@ export class BoatGameEngine {
   }
 
   private updateCamera(dt: number): void {
+    const isPortrait = this.camera.aspect < 1;
+    const portraitFovBoost = isPortrait
+      ? THREE.MathUtils.clamp((1 - this.camera.aspect) * 34, 0, 16)
+      : 0;
     let targetFov = 62;
 
     if (this.phase === 'shop') {
-      // Hero turntable showcase right over the live ocean waves
+      // Hero turntable showcase framed cleanly for portrait or landscape
       const orbitAng = this.shopAngleOffset * 0.52 + 0.55;
-      const dist = 10.6;
+      const dist = isPortrait ? 13.8 : 10.6;
+      const height = isPortrait ? 4.35 : 3.85;
       _targetCamPos.set(
         this.boatX + Math.sin(orbitAng) * dist,
-        this.boatY + 3.85 + Math.sin(this.worldTime * 0.5) * 0.25,
+        this.boatY + height + Math.sin(this.worldTime * 0.5) * 0.25,
         this.boatZ + Math.cos(orbitAng) * dist,
       );
       // Offset look slightly down so boat sits cleanly above the shop card
-      _targetLook.set(this.boatX, this.boatY + 0.25, this.boatZ - 0.1);
-      targetFov = 48;
+      _targetLook.set(this.boatX, this.boatY + (isPortrait ? -0.35 : 0.25), this.boatZ - 0.1);
+      targetFov = (isPortrait ? 52 : 48) + portraitFovBoost * 0.45;
     } else if (this.phase === 'menu' || this.phase === 'victory' || this.phase === 'gameover') {
       // Dramatic sweeping showcase angle framing the boat & horizon
-      const orbitAng = Math.sin(this.worldTime * 0.22) * 0.72 + 0.42;
-      const dist = 12.5;
+      const orbitAng = Math.sin(this.worldTime * 0.22) * 0.62 + 0.36;
+      const dist = isPortrait ? 15.6 : 12.5;
+      const height = isPortrait ? 5.6 : 4.8;
       _targetCamPos.set(
         this.boatX + Math.sin(orbitAng) * dist,
-        this.boatY + 4.8 + Math.sin(this.worldTime * 0.35) * 0.6,
+        this.boatY + height + Math.sin(this.worldTime * 0.35) * 0.55,
         this.boatZ + Math.cos(orbitAng) * dist,
       );
-      _targetLook.set(this.boatX, this.boatY + 1.1, this.boatZ - 4.5);
-      targetFov = 54;
+      _targetLook.set(this.boatX, this.boatY + (isPortrait ? 0.4 : 1.1), this.boatZ - 4.0);
+      targetFov = 54 + portraitFovBoost * 0.55;
     } else if (this.cameraMode === 'cockpit') {
       _targetCamPos.set(this.boatX + 0.36, this.boatY + 1.98, this.boatZ + 0.15);
       _targetLook.set(
@@ -1261,24 +1271,24 @@ export class BoatGameEngine {
         this.boatY + 1.55 + this.boatPitch * 8,
         this.boatZ - 26,
       );
-      targetFov = this.isBoosting ? 76 : 68;
+      targetFov = (this.isBoosting ? 76 : 68) + portraitFovBoost * 0.75;
     } else if (this.cameraMode === 'close') {
       _targetCamPos.set(
         this.boatX - Math.sin(this.boatYaw) * 3.0,
-        this.boatY + 4.1 + (this.isAirborne ? 1.2 : 0),
-        this.boatZ + 9.4 + (this.isBoosting ? 1.1 : 0),
+        this.boatY + (isPortrait ? 4.8 : 4.1) + (this.isAirborne ? 1.2 : 0),
+        this.boatZ + (isPortrait ? 11.6 : 9.4) + (this.isBoosting ? 1.2 : 0),
       );
-      _targetLook.set(this.boatX, this.boatY + 1.1, this.boatZ - 14);
-      targetFov = this.isBoosting ? 76 : 64;
+      _targetLook.set(this.boatX, this.boatY + 1.1, this.boatZ - 15);
+      targetFov = (this.isBoosting ? 76 : 64) + portraitFovBoost;
     } else {
-      // Standard arcade chase camera
+      // Arcade chase camera pulled slightly higher & wider in vertical mode
       _targetCamPos.set(
         this.boatX * 0.9 + sampleCourseCenterX(this.boatZ, this.stage.curve) * 0.1,
-        this.boatY + 6.4 + (this.isAirborne ? 2.1 : 0),
-        this.boatZ + 14.5 + (this.isBoosting ? 1.8 : 0),
+        this.boatY + (isPortrait ? 7.6 : 6.4) + (this.isAirborne ? 2.1 : 0),
+        this.boatZ + (isPortrait ? 17.6 : 14.5) + (this.isBoosting ? 2.0 : 0),
       );
-      _targetLook.set(this.boatX, this.boatY + 1.2, this.boatZ - 16);
-      targetFov = this.isBoosting ? 74 : 60 + Math.min(6, this.boatSpeed * 0.12);
+      _targetLook.set(this.boatX, this.boatY + 1.15, this.boatZ - (isPortrait ? 18 : 16));
+      targetFov = (this.isBoosting ? 74 : 60 + Math.min(6, this.boatSpeed * 0.12)) + portraitFovBoost;
     }
 
     // Subtle camera shake from impacts / landings / thunder
@@ -1356,6 +1366,8 @@ export class BoatGameEngine {
     window.removeEventListener('keydown', this.keyDownHandler);
     window.removeEventListener('keyup', this.keyUpHandler);
     window.removeEventListener('resize', this.resizeHandler);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     this.renderer.domElement.removeEventListener('webglcontextlost', this.contextLostHandler);
     if (this.stageWorld) this.stageWorld.dispose();
     disposeBots(this.scene, this.bots);

@@ -114,13 +114,21 @@ export default function App() {
       }
       return;
     }
-    const target = (rootRef.current ?? document.documentElement) as HTMLElement & {
+    const target = (rootRef.current?.parentElement ?? document.documentElement) as HTMLElement & {
       webkitRequestFullscreen?: () => Promise<void> | void;
     };
+    const lockLandscape = () => {
+      const ori = screen.orientation as ScreenOrientation & {
+        lock?: (orientation: 'landscape' | 'landscape-primary') => Promise<void>;
+      };
+      if (ori?.lock) {
+        void ori.lock('landscape').catch(() => {});
+      }
+    };
     if (target.requestFullscreen) {
-      void target.requestFullscreen().catch(() => {});
+      void target.requestFullscreen().then(lockLandscape).catch(() => {});
     } else if (target.webkitRequestFullscreen) {
-      void target.webkitRequestFullscreen();
+      void Promise.resolve(target.webkitRequestFullscreen()).then(lockLandscape).catch(() => {});
     }
   };
 
@@ -332,10 +340,14 @@ export default function App() {
 
   return (
     <div
-      ref={rootRef}
       onContextMenu={(e) => e.preventDefault()}
-      className="relative w-screen h-screen overflow-hidden bg-[#07111e] select-none"
+      className="fixed inset-0 flex flex-col items-center justify-center overflow-hidden bg-[#030812] select-none"
     >
+      <div
+        ref={rootRef}
+        onContextMenu={(e) => e.preventDefault()}
+        className="landscape-stage"
+      >
       {/* Dedicated WebGL Mount Container (never unmounted on React HUD updates) */}
       <div ref={canvasMountRef} className="absolute inset-0 w-full h-full" />
 
@@ -370,20 +382,20 @@ export default function App() {
         />
       )}
 
-      {/* Main Menu */}
+      {/* Main Menu (Landscape Layout) */}
       {hud.phase === 'menu' && (
         <>
-          {/* Minimal Title Top-Left (center viewport completely unobstructed) */}
-          <div className="pointer-events-none absolute top-5 left-5 right-5 sm:top-6 sm:left-6 sm:right-6 z-20 flex items-start justify-between gap-4">
-            <div>
-              <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.55)]">
+          {/* Compact Top Row */}
+          <div className="pointer-events-none absolute top-3 left-4 right-4 z-20 flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="font-display text-2xl sm:text-4xl font-extrabold leading-none tracking-tight text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.65)]">
                 Maré Bravia
               </h1>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-sm font-medium text-slate-100/90 drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)]">
+              <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs font-medium text-slate-100/90 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
                 <span>{selectedStage.name}</span>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1">
-                  <WeatherIcon kind={selectedStage.weather.kind} className="w-3.5 h-3.5" />
+                  <WeatherIcon kind={selectedStage.weather.kind} className="w-3 h-3" />
                   {selectedStage.weather.label}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -393,12 +405,12 @@ export default function App() {
               </div>
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-2">
+            <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
               <div
-                className="hud-panel flex h-10 items-center gap-1.5 rounded-lg px-3 font-display text-sm font-bold text-amber-300 tabular-nums"
+                className="hud-panel flex h-9 items-center gap-1 rounded-lg px-2.5 font-display text-xs font-bold text-amber-300 tabular-nums"
                 title="Moedas acumuladas"
               >
-                <Coins className="h-4 w-4 text-amber-400" />
+                <Coins className="h-3.5 w-3.5 text-amber-400" />
                 <span>{save.coins.toLocaleString('pt-BR')}</span>
               </div>
               <button
@@ -406,7 +418,7 @@ export default function App() {
                 onClick={toggleFullscreen}
                 title={isFullscreen ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'}
                 aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-                className="hud-panel flex h-10 w-10 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+                className="hud-panel flex h-9 w-9 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
               >
                 {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
               </button>
@@ -414,27 +426,24 @@ export default function App() {
                 type="button"
                 onClick={handleToggleMute}
                 aria-label={hud.muted ? 'Ativar som' : 'Silenciar som'}
-                className="hud-panel flex h-10 w-10 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+                className="hud-panel flex h-9 w-9 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
               >
                 {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
               </button>
             </div>
           </div>
 
-          {/* Bottom Menu Dock: Expandable Stage Picker + Play & Boat Shop */}
-          <div className="absolute bottom-4 sm:bottom-6 left-1/2 z-20 flex w-[min(920px,95vw)] -translate-x-1/2 flex-col items-center gap-3">
+          {/* Bottom Landscape Menu Dock */}
+          <div className="absolute bottom-3 left-1/2 z-20 flex w-[min(860px,96%)] -translate-x-1/2 flex-col items-center gap-2">
             {showStages && (
-              <div className="hud-panel-strong w-full rounded-xl p-3 sm:p-4">
-                <div className="mb-2.5 flex items-center justify-between gap-2 text-xs text-slate-300">
+              <div className="hud-panel-strong w-full rounded-xl p-2.5 sm:p-3">
+                <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-300">
                   <span className="font-semibold text-white">Selecionar Fase</span>
                   <span className="truncate text-slate-400">
                     {selectedStage.subtitle} · Bots Nv. {selectedBotTier.level} ({selectedBotTier.label})
-                    {selectedProgress?.bestScore
-                      ? ` · Recorde ${selectedProgress.bestScore.toLocaleString('pt-BR')} pts`
-                      : ''}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
                   {STAGES.map((stage) => {
                     const prog = save.stages[stage.id];
                     const stageBotTier = getBotTierForStage(stage.id);
@@ -446,7 +455,7 @@ export default function App() {
                         type="button"
                         disabled={!unlocked}
                         onClick={() => handleSelectStage(stage.id)}
-                        className={`group flex flex-col justify-between rounded-lg border px-3 py-2 text-left transition-colors ${
+                        className={`flex flex-col justify-between rounded-lg border px-2 py-1.5 text-left transition-colors ${
                           active
                             ? 'border-amber-400/90 bg-amber-500/16 text-white'
                             : unlocked
@@ -455,27 +464,27 @@ export default function App() {
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-display text-xs font-bold tabular-nums opacity-80">
+                          <span className="font-display text-[10px] font-bold tabular-nums opacity-80">
                             0{stage.id}
                           </span>
                           {unlocked ? (
                             <WeatherIcon
                               kind={stage.weather.kind}
-                              className={`h-3.5 w-3.5 ${active ? 'text-amber-300' : 'text-slate-300'}`}
+                              className={`h-3 w-3 ${active ? 'text-amber-300' : 'text-slate-300'}`}
                             />
                           ) : (
-                            <Lock className="h-3.5 w-3.5 text-slate-500" />
+                            <Lock className="h-3 w-3 text-slate-500" />
                           )}
                         </div>
-                        <div className="mt-1 truncate text-xs font-semibold leading-tight">
+                        <div className="mt-0.5 truncate text-[11px] font-semibold leading-tight">
                           {stage.name}
                         </div>
-                        <div className="mt-1 flex items-center justify-between gap-1">
-                          <div className="flex items-center gap-0.5">
+                        <div className="mt-0.5 flex items-center justify-between gap-1">
+                          <div className="flex items-center gap-0.5 shrink-0">
                             {[1, 2, 3].map((s) => (
                               <Star
                                 key={s}
-                                className={`h-3 w-3 ${
+                                className={`h-2.5 w-2.5 ${
                                   prog && prog.stars >= s
                                     ? 'fill-amber-400 text-amber-400'
                                     : 'text-slate-600'
@@ -483,10 +492,8 @@ export default function App() {
                               />
                             ))}
                           </div>
-                          <span className="font-display text-[10px] tabular-nums text-slate-400 truncate">
-                            {prog?.bestTime
-                              ? `Nv.${stageBotTier.level} · ${formatTime(prog.bestTime)}`
-                              : `Nv.${stageBotTier.level} ${stageBotTier.label}`}
+                          <span className="font-display text-[9px] tabular-nums text-slate-400 truncate">
+                            Nv.{stageBotTier.level}
                           </span>
                         </div>
                       </button>
@@ -494,43 +501,43 @@ export default function App() {
                   })}
                 </div>
                 {allStagesCompleted && (
-                  <div className="mt-2.5 flex items-center justify-center gap-2 border-t border-white/10 pt-2.5 text-xs font-medium text-amber-300">
-                    <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <div className="mt-1.5 flex items-center justify-center gap-1.5 border-t border-white/10 pt-1.5 text-[11px] font-medium text-amber-300">
+                    <Trophy className="h-3 w-3 shrink-0 text-amber-400" />
                     <span>Todas as fases concluídas · Novas fases chegarão em breve!</span>
                   </div>
                 )}
               </div>
             )}
 
-            <div className="hud-panel-strong flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 rounded-xl px-3.5 py-3 sm:px-4">
+            <div className="hud-panel-strong flex items-center justify-center gap-2 rounded-xl px-3 py-2">
               <button
                 type="button"
                 onClick={() => handleStartRace(selectedStageId)}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-7 py-2.5 font-display text-sm sm:text-base font-bold tracking-wide text-slate-950 transition-colors hover:bg-amber-400 active:scale-[0.98] whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-6 py-2 font-display text-sm font-bold tracking-wide text-slate-950 transition-colors hover:bg-amber-400 active:scale-[0.98] whitespace-nowrap shrink-0"
               >
-                <Play className="h-4 w-4 sm:h-5 sm:w-5 fill-slate-950" />
+                <Play className="h-4 w-4 fill-slate-950" />
                 Play
               </button>
 
               <button
                 type="button"
                 onClick={handleOpenShop}
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/15 bg-slate-800/85 px-5 py-2.5 font-display text-sm sm:text-base font-semibold text-white transition-colors hover:border-amber-400/60 hover:bg-slate-700/85 whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-slate-800/85 px-4 py-2 font-display text-sm font-semibold text-white transition-colors hover:border-amber-400/60 hover:bg-slate-700/85 whitespace-nowrap shrink-0"
               >
-                <ShoppingBag className="h-4 w-4 text-amber-300" />
+                <ShoppingBag className="h-4 w-4 text-amber-300 shrink-0" />
                 Loja de Barcos
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowStages((prev) => !prev)}
-                className={`inline-flex items-center justify-center gap-2 rounded-lg border px-4 py-2.5 font-display text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2 font-display text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   showStages
                     ? 'border-amber-400/80 bg-amber-500/18 text-amber-200'
                     : 'border-white/12 bg-slate-900/75 text-slate-200 hover:border-white/25 hover:bg-slate-800/80'
                 }`}
               >
-                <Map className="h-4 w-4" />
+                <Map className="h-4 w-4 shrink-0" />
                 Fase 0{selectedStage.id}
               </button>
             </div>
@@ -538,36 +545,36 @@ export default function App() {
         </>
       )}
 
-      {/* Boat Shop Screen (Live 3D Turntable Showcase) */}
+      {/* Boat Shop Screen (Horizontal Live 3D Turntable Showcase) */}
       {hud.phase === 'shop' && (
         <>
-          {/* Shop Top Header */}
-          <div className="pointer-events-none absolute top-4 left-4 right-4 sm:top-5 sm:left-6 sm:right-6 z-20 flex items-center justify-between gap-3">
-            <div className="pointer-events-auto flex items-center gap-3">
+          {/* Single-Row Top Header */}
+          <div className="pointer-events-none absolute top-3 left-4 right-4 z-20 flex items-center justify-between gap-2">
+            <div className="pointer-events-auto flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={handleCloseShop}
-                className="hud-panel-strong inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold text-slate-100 transition-colors hover:bg-slate-800/90 whitespace-nowrap shrink-0"
+                className="hud-panel-strong inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-slate-100 transition-colors hover:bg-slate-800/90 whitespace-nowrap shrink-0"
               >
                 <ArrowLeft className="h-4 w-4" />
                 Voltar
               </button>
-              <div className="drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
-                <h2 className="font-display text-lg sm:text-2xl font-extrabold leading-none text-white">
+              <div className="min-w-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+                <h2 className="font-display text-base sm:text-xl font-extrabold leading-none text-white truncate">
                   Loja de Barcos
                 </h2>
-                <div className="mt-0.5 text-[11px] sm:text-xs font-medium text-slate-200/90 tabular-nums">
-                  {shopBoatIndex + 1} / {BOAT_SPECS.length} · {ownedCount} / {BOAT_SPECS.length} desbloqueados
+                <div className="mt-0.5 text-[10px] sm:text-[11px] font-medium text-slate-200/90 tabular-nums truncate">
+                  {shopBoatIndex + 1}/{BOAT_SPECS.length} · {ownedCount}/{BOAT_SPECS.length} desbloqueados
                 </div>
               </div>
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-2">
+            <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
               <div
-                className="hud-panel flex h-10 items-center gap-1.5 rounded-lg px-3 font-display text-sm font-bold text-amber-300 tabular-nums"
+                className="hud-panel flex h-9 items-center gap-1 rounded-lg px-2.5 font-display text-xs font-bold text-amber-300 tabular-nums"
                 title="Moedas acumuladas"
               >
-                <Coins className="h-4 w-4 text-amber-400" />
+                <Coins className="h-3.5 w-3.5 text-amber-400" />
                 <span>{save.coins.toLocaleString('pt-BR')}</span>
               </div>
               <button
@@ -575,7 +582,7 @@ export default function App() {
                 onClick={toggleFullscreen}
                 title={isFullscreen ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'}
                 aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-                className="hud-panel flex h-10 w-10 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+                className="hud-panel flex h-9 w-9 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
               >
                 {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
               </button>
@@ -583,7 +590,7 @@ export default function App() {
                 type="button"
                 onClick={handleToggleMute}
                 aria-label={hud.muted ? 'Ativar som' : 'Silenciar som'}
-                className="hud-panel flex h-10 w-10 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+                className="hud-panel flex h-9 w-9 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
               >
                 {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
               </button>
@@ -595,43 +602,41 @@ export default function App() {
             type="button"
             onClick={() => handleCycleShopBoat(-1)}
             aria-label="Barco anterior"
-            className="touch-control hud-panel-strong absolute left-3 sm:left-6 top-[40%] sm:top-[44%] z-20 flex h-12 w-12 sm:h-14 sm:w-14 -translate-y-1/2 items-center justify-center rounded-full text-white transition-colors hover:border-amber-400/80 hover:bg-slate-800/90 active:scale-95"
+            className="touch-control hud-panel-strong absolute left-3 sm:left-5 top-[41%] z-20 flex h-11 w-11 sm:h-12 sm:w-12 -translate-y-1/2 items-center justify-center rounded-full text-white transition-colors hover:border-amber-400/80 hover:bg-slate-800/90 active:scale-95"
           >
-            <ChevronLeft className="h-7 w-7 sm:h-8 sm:w-8" />
+            <ChevronLeft className="h-6 w-6 sm:h-7 sm:w-7" />
           </button>
 
           <button
             type="button"
             onClick={() => handleCycleShopBoat(1)}
             aria-label="Próximo barco"
-            className="touch-control hud-panel-strong absolute right-3 sm:right-6 top-[40%] sm:top-[44%] z-20 flex h-12 w-12 sm:h-14 sm:w-14 -translate-y-1/2 items-center justify-center rounded-full text-white transition-colors hover:border-amber-400/80 hover:bg-slate-800/90 active:scale-95"
+            className="touch-control hud-panel-strong absolute right-3 sm:right-5 top-[41%] z-20 flex h-11 w-11 sm:h-12 sm:w-12 -translate-y-1/2 items-center justify-center rounded-full text-white transition-colors hover:border-amber-400/80 hover:bg-slate-800/90 active:scale-95"
           >
-            <ChevronRight className="h-7 w-7 sm:h-8 sm:w-8" />
+            <ChevronRight className="h-6 w-6 sm:h-7 sm:w-7" />
           </button>
 
-          {/* Bottom Compact Boat Specs & Action Card */}
-          <div className="absolute bottom-3 sm:bottom-5 left-1/2 z-20 w-[min(860px,95vw)] -translate-x-1/2">
-            <div className="hud-panel-strong rounded-xl p-3 sm:p-4">
+          {/* Compact Horizontal Boat Specs Card */}
+          <div className="absolute bottom-2.5 left-1/2 z-20 w-[min(860px,96%)] -translate-x-1/2">
+            <div className="hud-panel-strong rounded-xl px-3.5 py-2.5">
               {/* Boat Title & Price */}
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <h3 className="font-display text-xl sm:text-2xl font-extrabold leading-tight text-white">
-                      {previewBoat.name}
-                    </h3>
-                    <span className="text-xs font-medium text-amber-300">
-                      {previewBoat.category}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-slate-300 truncate sm:whitespace-normal">
-                    {previewBoat.specialty}
-                  </p>
+              <div className="flex items-baseline justify-between gap-3">
+                <div className="min-w-0 flex items-baseline gap-2 truncate">
+                  <h3 className="font-display text-base sm:text-xl font-extrabold leading-tight text-white shrink-0">
+                    {previewBoat.name}
+                  </h3>
+                  <span className="text-[11px] font-medium text-amber-300 shrink-0">
+                    {previewBoat.category}
+                  </span>
+                  <span className="hidden sm:inline text-[11px] text-slate-400 truncate">
+                    · {previewBoat.specialty}
+                  </span>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   {isPreviewOwned ? (
                     <span
-                      className={`font-display text-xs sm:text-sm font-bold ${
+                      className={`font-display text-xs font-bold ${
                         previewBoat.id === 'marlin' ? 'text-slate-300' : 'text-emerald-400'
                       }`}
                     >
@@ -639,12 +644,12 @@ export default function App() {
                     </span>
                   ) : (
                     <span
-                      className={`inline-flex items-center gap-1 font-display text-sm sm:text-base font-extrabold tabular-nums ${
+                      className={`inline-flex items-center gap-1 font-display text-sm font-extrabold tabular-nums ${
                         canAffordPreview ? 'text-amber-300' : 'text-slate-400'
                       }`}
                     >
                       <Coins
-                        className={`h-4 w-4 ${canAffordPreview ? 'text-amber-400' : 'text-slate-500'}`}
+                        className={`h-3.5 w-3.5 ${canAffordPreview ? 'text-amber-400' : 'text-slate-500'}`}
                       />
                       {previewBoat.price.toLocaleString('pt-BR')}
                     </span>
@@ -652,8 +657,8 @@ export default function App() {
                 </div>
               </div>
 
-              {/* 4 Superior Quality Stat Bars */}
-              <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2 sm:mt-3 sm:grid-cols-4">
+              {/* 4 Stat Bars in One Row */}
+              <div className="mt-1.5 grid grid-cols-4 gap-2.5 sm:gap-4">
                 {(
                   [
                     { label: 'Velocidade', value: previewBoat.ratings.speed, bar: 'bg-amber-400' },
@@ -663,8 +668,8 @@ export default function App() {
                   ] as const
                 ).map((stat) => (
                   <div key={stat.label}>
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-medium text-slate-300">{stat.label}</span>
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="font-medium text-slate-300 truncate">{stat.label}</span>
                       <span
                         className={`font-display font-bold tabular-nums ${
                           stat.value >= 94 ? 'text-white' : 'text-slate-200'
@@ -673,7 +678,7 @@ export default function App() {
                         {stat.value}
                       </span>
                     </div>
-                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                    <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                       <div
                         className={`h-full transition-[width] duration-200 ${stat.bar}`}
                         style={{ width: `${stat.value}%` }}
@@ -683,13 +688,13 @@ export default function App() {
                 ))}
               </div>
 
-              {/* Bottom Bar: Paint Swatches + Equip / Play */}
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-white/10 pt-2.5 sm:pt-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xs font-medium text-slate-400 whitespace-nowrap">
+              {/* Single Bottom Row: Paint Swatches + Equip / Buy / Play */}
+              <div className="mt-2 flex items-center justify-between gap-2 border-t border-white/10 pt-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[11px] font-medium text-slate-400 whitespace-nowrap">
                     Pintura
                   </span>
-                  <div className="flex items-center gap-1.5 sm:gap-2">
+                  <div className="flex items-center gap-1.5">
                     {BOAT_LIVERIES.map((liv) => {
                       const active = save.selectedLivery === liv.id;
                       return (
@@ -699,7 +704,7 @@ export default function App() {
                           title={liv.name}
                           aria-label={liv.name}
                           onClick={() => handleSelectLivery(liv.id)}
-                          className={`h-6 w-6 sm:h-7 sm:w-7 rounded-full border-2 transition-transform ${
+                          className={`h-5 w-5 sm:h-6 sm:w-6 rounded-full border-2 transition-transform shrink-0 ${
                             active
                               ? 'scale-110 border-white'
                               : 'border-white/25 hover:scale-105'
@@ -713,29 +718,29 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   {isPreviewOwned ? (
                     <>
                       <button
                         type="button"
                         onClick={() => handleEquipShopBoat()}
                         disabled={isPreviewEquipped}
-                        className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 font-display text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 ${
+                        className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 font-display text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                           isPreviewEquipped
                             ? 'cursor-default border border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
                             : 'border border-white/15 bg-slate-800/85 text-white hover:border-amber-400/70 hover:bg-slate-700/85'
                         }`}
                       >
-                        {isPreviewEquipped && <Check className="h-4 w-4" />}
+                        {isPreviewEquipped && <Check className="h-3.5 w-3.5" />}
                         {isPreviewEquipped ? 'Equipado' : 'Selecionar'}
                       </button>
 
                       <button
                         type="button"
                         onClick={handleStartFromShop}
-                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-5 py-2 font-display text-xs sm:text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400 active:scale-[0.98] whitespace-nowrap shrink-0"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-4 py-1.5 font-display text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400 active:scale-[0.98] whitespace-nowrap shrink-0"
                       >
-                        <Play className="h-4 w-4 fill-slate-950" />
+                        <Play className="h-3.5 w-3.5 fill-slate-950" />
                         Jogar
                       </button>
                     </>
@@ -744,7 +749,7 @@ export default function App() {
                       type="button"
                       onClick={handleBuyShopBoat}
                       disabled={!canAffordPreview}
-                      className={`inline-flex items-center justify-center gap-2 rounded-lg px-5 py-2 font-display text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 ${
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-1.5 font-display text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                         canAffordPreview
                           ? 'bg-amber-500 text-slate-950 hover:bg-amber-400 active:scale-[0.98]'
                           : 'cursor-not-allowed border border-white/10 bg-slate-800/80 text-slate-400'
@@ -752,12 +757,12 @@ export default function App() {
                     >
                       {canAffordPreview ? (
                         <>
-                          <Coins className="h-4 w-4" />
+                          <Coins className="h-3.5 w-3.5" />
                           Comprar · {previewBoat.price.toLocaleString('pt-BR')}
                         </>
                       ) : (
                         <>
-                          <Lock className="h-4 w-4" />
+                          <Lock className="h-3.5 w-3.5" />
                           Faltam {missingCoins.toLocaleString('pt-BR')} moedas
                         </>
                       )}
@@ -770,15 +775,15 @@ export default function App() {
         </>
       )}
 
-      {/* Active Gameplay & Countdown HUD */}
+      {/* Active Gameplay & Countdown HUD (Landscape Layout) */}
       {(hud.phase === 'countdown' || hud.phase === 'playing' || hud.phase === 'paused') && (
         <>
           {/* Top-Left: Position, Stage, Timer & Progress */}
-          <div className="pointer-events-none absolute top-4 left-4 z-20 flex flex-col gap-1.5">
-            <div className="hud-panel rounded-lg px-3.5 py-2.5 min-w-[206px]">
-              <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-300">
-                <div className="flex items-center gap-1.5 truncate">
-                  <span>{hud.stageName}</span>
+          <div className="pointer-events-none absolute top-3 left-3 z-20 flex items-start gap-2">
+            <div className="hud-panel rounded-lg px-3 py-1.5 min-w-[178px]">
+              <div className="flex items-center justify-between gap-2 text-[10px] font-medium text-slate-300">
+                <div className="flex items-center gap-1 truncate">
+                  <span className="truncate">{hud.stageName}</span>
                   <span aria-hidden="true">·</span>
                   <WeatherIcon kind={hud.weatherKind} className="h-3 w-3 shrink-0" />
                 </div>
@@ -786,19 +791,19 @@ export default function App() {
                   {hud.racePosition}º/{hud.totalRacers}
                 </span>
               </div>
-              <div className="mt-1 flex items-baseline justify-between gap-4">
+              <div className="mt-0.5 flex items-baseline justify-between gap-3">
                 <span
-                  className={`font-display text-2xl font-bold tabular-nums leading-none ${
+                  className={`font-display text-xl font-bold tabular-nums leading-none ${
                     isLowTime ? 'text-red-400' : 'text-white'
                   }`}
                 >
                   {formatTime(hud.timeRemaining)}
                 </span>
-                <span className="font-display text-xs font-semibold tabular-nums text-emerald-400">
+                <span className="font-display text-[11px] font-semibold tabular-nums text-emerald-400">
                   {hud.checkpointsPassed}/{hud.checkpointsTotal} CP
                 </span>
               </div>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                 <div
                   className="h-full bg-amber-400 transition-[width] duration-75"
                   style={{ width: `${Math.round(hud.progress * 100)}%` }}
@@ -807,30 +812,25 @@ export default function App() {
             </div>
 
             {Math.abs(hud.windStrength) > 0.12 && (
-              <div className="hud-panel inline-flex w-fit items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium text-sky-200">
-                <Wind className="h-3.5 w-3.5" />
+              <div className="hud-panel inline-flex w-fit items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-medium text-sky-200 whitespace-nowrap">
+                <Wind className="h-3 w-3" />
                 <span>
-                  Vento {hud.windStrength > 0 ? '→' : '←'}{' '}
+                  {hud.windStrength > 0 ? '→' : '←'}{' '}
                   {Math.round(Math.abs(hud.windStrength) * 48)} km/h
                 </span>
               </div>
             )}
           </div>
 
-          {/* Top-Right: Coins + Score + Utility Controls */}
-          <div className="absolute top-4 right-4 z-20 flex items-start gap-2">
-            <div className="pointer-events-none hud-panel flex h-10 items-center gap-1.5 rounded-lg px-3 font-display text-sm font-bold text-amber-300 tabular-nums">
-              <Coins className="h-4 w-4 text-amber-400" />
+          {/* Top-Right: Single Row Coins + Score + Utility Controls */}
+          <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5">
+            <div className="pointer-events-none hud-panel flex h-8 items-center gap-1 rounded-lg px-2 font-display text-xs font-bold text-amber-300 tabular-nums">
+              <Coins className="h-3.5 w-3.5 text-amber-400" />
               <span>{hud.coinsCollected}</span>
             </div>
 
-            <div className="pointer-events-none hud-panel rounded-lg px-3.5 py-2 text-right hidden sm:block">
-              <div className="font-display text-xl font-bold tabular-nums leading-none text-white">
-                {hud.score.toLocaleString('pt-BR')}
-              </div>
-              <div className="mt-1 text-[11px] font-medium text-slate-300 tabular-nums">
-                {hud.combo > 1 ? `Combo ${hud.combo}x` : 'Pontuação'}
-              </div>
+            <div className="pointer-events-none hud-panel hidden sm:flex h-8 items-center rounded-lg px-2.5 font-display text-xs font-bold text-white tabular-nums">
+              {hud.score.toLocaleString('pt-BR')}
             </div>
 
             <button
@@ -838,9 +838,9 @@ export default function App() {
               onClick={() => engineRef.current?.cycleCameraMode()}
               title={`Câmera: ${CAMERA_LABELS[hud.cameraMode]} (C)`}
               aria-label="Alternar câmera"
-              className="hud-panel flex h-10 w-10 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+              className="hud-panel flex h-8 w-8 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
             >
-              <Camera className="h-4 w-4" />
+              <Camera className="h-3.5 w-3.5" />
             </button>
 
             <button
@@ -848,9 +848,9 @@ export default function App() {
               onClick={toggleFullscreen}
               title={isFullscreen ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'}
               aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-              className="hud-panel flex h-10 w-10 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+              className="hud-panel flex h-8 w-8 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
             >
-              {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
             </button>
 
             <button
@@ -858,9 +858,9 @@ export default function App() {
               onClick={handleToggleMute}
               title={hud.muted ? 'Ativar som (M)' : 'Silenciar (M)'}
               aria-label="Alternar som"
-              className="hud-panel flex h-10 w-10 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+              className="hud-panel flex h-8 w-8 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
             >
-              {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              {hud.muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
             </button>
 
             <button
@@ -872,16 +872,16 @@ export default function App() {
               }
               title="Pausar (P)"
               aria-label="Pausar"
-              className="hud-panel flex h-10 w-10 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+              className="hud-panel flex h-8 w-8 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
             >
-              <Pause className="h-4 w-4" />
+              <Pause className="h-3.5 w-3.5" />
             </button>
           </div>
 
           {/* Countdown Overlay */}
           {hud.phase === 'countdown' && hud.countdownValue > 0 && (
             <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-              <div className="font-display text-8xl font-extrabold text-amber-400 drop-shadow-[0_6px_28px_rgba(0,0,0,0.85)]">
+              <div className="font-display text-7xl sm:text-8xl font-extrabold text-amber-400 drop-shadow-[0_6px_28px_rgba(0,0,0,0.85)]">
                 {hud.countdownValue}
               </div>
             </div>
@@ -891,10 +891,10 @@ export default function App() {
           {hud.eventFlash && hud.phase === 'playing' && (
             <div
               key={hud.eventFlash.id}
-              className="pointer-events-none absolute top-24 left-1/2 z-20 -translate-x-1/2"
+              className="pointer-events-none absolute top-14 left-1/2 z-20 -translate-x-1/2"
             >
               <div
-                className={`hud-panel-strong rounded-lg px-4 py-1.5 font-display text-base font-bold tracking-wide whitespace-nowrap ${
+                className={`hud-panel-strong rounded-lg px-3.5 py-1 font-display text-xs sm:text-sm font-bold tracking-wide whitespace-nowrap ${
                   hud.eventFlash.tone === 'amber'
                     ? 'text-amber-300'
                     : hud.eventFlash.tone === 'emerald'
@@ -911,95 +911,20 @@ export default function App() {
 
           {/* Channel Boundary Warning */}
           {hud.warningOffCourse && hud.phase === 'playing' && (
-            <div className="pointer-events-none absolute top-36 left-1/2 z-20 -translate-x-1/2">
+            <div className="pointer-events-none absolute top-24 left-1/2 z-20 -translate-x-1/2">
               <div className="hud-panel rounded-lg border-amber-400/50 px-3 py-1 text-xs font-semibold text-amber-300 whitespace-nowrap">
                 Retorne ao canal
               </div>
             </div>
           )}
 
-          {/* Bottom-Center Compact Racing Instrument Cluster */}
-          <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 hidden -translate-x-1/2 sm:block [@media(pointer:coarse)]:scale-90">
-            <div className="hud-panel flex items-center gap-5 rounded-xl px-5 py-2.5">
-              {/* Speedometer */}
-              <div className="min-w-[82px] text-center">
-                <div className="font-display text-3xl font-extrabold tabular-nums leading-none text-white">
-                  {hud.speedKmh}
-                </div>
-                <div className="mt-0.5 text-[10px] font-medium text-slate-400">
-                  km/h
-                </div>
-              </div>
-
-              <div className="h-9 w-px bg-white/10" />
-
-              {/* Turbo Gauge */}
-              <div className="w-36">
-                <div className="flex items-center justify-between text-[11px] font-medium">
-                  <span className="inline-flex items-center gap-1 text-amber-300">
-                    <Zap className="h-3.5 w-3.5" />
-                    Turbo
-                  </span>
-                  <span className="font-display tabular-nums text-slate-200">
-                    {hud.boost}%
-                  </span>
-                </div>
-                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className={`h-full transition-[width] duration-75 ${
-                      hud.isBoosting ? 'bg-sky-400' : 'bg-amber-400'
-                    }`}
-                    style={{ width: `${hud.boost}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="h-9 w-px bg-white/10" />
-
-              {/* Hull Integrity */}
-              <div className="w-32">
-                <div className="flex items-center justify-between text-[11px] font-medium">
-                  <span
-                    className={`inline-flex items-center gap-1 ${
-                      isLowHull ? 'text-red-400' : 'text-emerald-300'
-                    }`}
-                  >
-                    <Shield className="h-3.5 w-3.5" />
-                    Casco
-                  </span>
-                  <span className="font-display tabular-nums text-slate-200">
-                    {hud.hull}%
-                  </span>
-                </div>
-                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className={`h-full transition-[width] duration-75 ${
-                      isLowHull ? 'bg-red-500' : hud.hull < 60 ? 'bg-amber-400' : 'bg-emerald-400'
-                    }`}
-                    style={{ width: `${hud.hull}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Discreet Desktop Controls Hint (Bottom-Left) */}
-          <div className="pointer-events-none absolute bottom-4 left-4 z-20 hidden lg:flex [@media(pointer:coarse)]:hidden items-center gap-2 text-[11px] font-medium text-slate-200/80 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-            <span>A/D ou Setas: Virar</span>
-            <span aria-hidden="true">·</span>
-            <span>Espaço: Turbo</span>
-            <span aria-hidden="true">·</span>
-            <span>C: Câmera</span>
-            <span aria-hidden="true">·</span>
-            <span>F: Tela cheia</span>
-          </div>
-
-          {/* Mobile / Narrow Touch Controls (multi-touch safe, zero text selection, works in landscape too) */}
+          {/* Bottom Landscape Baseline: Steer Left | Telemetry Center | Turbo Right */}
           <div
             onContextMenu={(e) => e.preventDefault()}
-            className="touch-control absolute inset-x-4 bottom-4 z-20 flex items-end justify-between gap-3 sm:hidden [@media(pointer:coarse)]:flex"
+            className="touch-control pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex items-end justify-between gap-2"
           >
-            <div className="flex items-center gap-2.5">
+            {/* Left / Right Steering Controls */}
+            <div className="pointer-events-auto flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 aria-label="Virar à esquerda"
@@ -1023,9 +948,9 @@ export default function App() {
                   e.currentTarget.dataset.pressed = 'false';
                   engineRef.current?.setTouchInput({ left: false });
                 }}
-                className="touch-control hud-panel-strong flex h-16 w-16 items-center justify-center rounded-xl text-white data-[pressed=true]:bg-amber-500/40 data-[pressed=true]:border-amber-400"
+                className="touch-control hud-panel-strong flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-xl text-white data-[pressed=true]:bg-amber-500/40 data-[pressed=true]:border-amber-400"
               >
-                <ChevronLeft className="pointer-events-none h-8 w-8" />
+                <ChevronLeft className="pointer-events-none h-7 w-7 sm:h-8 sm:w-8" />
               </button>
               <button
                 type="button"
@@ -1050,21 +975,71 @@ export default function App() {
                   e.currentTarget.dataset.pressed = 'false';
                   engineRef.current?.setTouchInput({ right: false });
                 }}
-                className="touch-control hud-panel-strong flex h-16 w-16 items-center justify-center rounded-xl text-white data-[pressed=true]:bg-amber-500/40 data-[pressed=true]:border-amber-400"
+                className="touch-control hud-panel-strong flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-xl text-white data-[pressed=true]:bg-amber-500/40 data-[pressed=true]:border-amber-400"
               >
-                <ChevronRight className="pointer-events-none h-8 w-8" />
+                <ChevronRight className="pointer-events-none h-7 w-7 sm:h-8 sm:w-8" />
               </button>
             </div>
 
-            <div className="pointer-events-none hud-panel rounded-lg px-2.5 py-1.5 text-center sm:hidden">
-              <div className="font-display text-lg font-bold tabular-nums leading-none text-white">
-                {hud.speedKmh}
+            {/* Center Compact Telemetry Cluster */}
+            <div className="pointer-events-none hud-panel flex flex-1 max-w-[330px] items-center gap-2.5 sm:gap-3.5 rounded-xl px-3 py-1.5 sm:py-2">
+              <div className="min-w-[46px] text-center shrink-0">
+                <div className="font-display text-xl sm:text-2xl font-extrabold tabular-nums leading-none text-white">
+                  {hud.speedKmh}
+                </div>
+                <div className="text-[9px] font-medium text-slate-400">
+                  km/h
+                </div>
               </div>
-              <div className="text-[10px] text-slate-300">
-                Casco {hud.hull}%
+
+              <div className="h-6 w-px bg-white/10 shrink-0" />
+
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between text-[10px] font-medium">
+                  <span className="inline-flex items-center gap-0.5 text-amber-300">
+                    <Zap className="h-3 w-3" />
+                    Turbo
+                  </span>
+                  <span className="font-display tabular-nums text-slate-200">
+                    {hud.boost}%
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className={`h-full transition-[width] duration-75 ${
+                      hud.isBoosting ? 'bg-sky-400' : 'bg-amber-400'
+                    }`}
+                    style={{ width: `${hud.boost}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between text-[10px] font-medium">
+                  <span
+                    className={`inline-flex items-center gap-0.5 ${
+                      isLowHull ? 'text-red-400' : 'text-emerald-300'
+                    }`}
+                  >
+                    <Shield className="h-3 w-3" />
+                    Casco
+                  </span>
+                  <span className="font-display tabular-nums text-slate-200">
+                    {hud.hull}%
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className={`h-full transition-[width] duration-75 ${
+                      isLowHull ? 'bg-red-500' : hud.hull < 60 ? 'bg-amber-400' : 'bg-emerald-400'
+                    }`}
+                    style={{ width: `${hud.hull}%` }}
+                  />
+                </div>
               </div>
             </div>
 
+            {/* Right Turbo Button */}
             <button
               type="button"
               aria-label="Ativar Turbo"
@@ -1088,11 +1063,11 @@ export default function App() {
                 e.currentTarget.dataset.pressed = 'false';
                 engineRef.current?.setTouchInput({ boost: false });
               }}
-              className="touch-control hud-panel-strong flex h-16 w-20 flex-col items-center justify-center rounded-xl border-amber-400/50 text-amber-300 data-[pressed=true]:bg-amber-500/40 data-[pressed=true]:border-amber-300"
+              className="touch-control pointer-events-auto hud-panel-strong flex h-14 w-20 sm:h-16 sm:w-24 flex-col items-center justify-center rounded-xl border-amber-400/50 text-amber-300 data-[pressed=true]:bg-amber-500/40 data-[pressed=true]:border-amber-300 shrink-0"
             >
               <Zap className="pointer-events-none h-5 w-5" />
-              <span className="pointer-events-none font-display text-[11px] font-bold tabular-nums">
-                {hud.boost}%
+              <span className="pointer-events-none font-display text-[10px] sm:text-[11px] font-bold tabular-nums">
+                TURBO
               </span>
             </button>
           </div>
@@ -1101,17 +1076,17 @@ export default function App() {
 
       {/* Pause Modal */}
       {hud.phase === 'paused' && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/55 p-4">
-          <div className="hud-panel-strong w-full max-w-sm rounded-xl p-6 text-center">
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/55 p-3">
+          <div className="hud-panel-strong w-full max-w-xs max-h-[92%] overflow-y-auto rounded-xl p-5 text-center">
             <h2 className="font-display text-2xl font-bold text-white">Pausado</h2>
             <p className="mt-1 text-xs text-slate-400">
               {hud.stageName} · {hud.weatherLabel}
             </p>
-            <div className="mt-5 flex flex-col gap-2.5">
+            <div className="mt-4 flex flex-col gap-2">
               <button
                 type="button"
                 onClick={() => engineRef.current?.resume()}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap"
               >
                 <Play className="h-4 w-4 fill-slate-950" />
                 Continuar
@@ -1119,7 +1094,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleStartRace(hud.stageId)}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-slate-800/80 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-700/80 whitespace-nowrap"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-slate-800/80 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-700/80 whitespace-nowrap"
               >
                 <RotateCcw className="h-4 w-4" />
                 Reiniciar Fase
@@ -1127,7 +1102,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => engineRef.current?.returnToMenu()}
-                className="inline-flex w-full items-center justify-center rounded-lg border border-white/10 px-4 py-2.5 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800/60 hover:text-white whitespace-nowrap"
+                className="inline-flex w-full items-center justify-center rounded-lg border border-white/10 px-4 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800/60 hover:text-white whitespace-nowrap"
               >
                 Trocar Fase
               </button>
@@ -1138,8 +1113,8 @@ export default function App() {
 
       {/* Victory / Game Over Modal */}
       {(hud.phase === 'victory' || hud.phase === 'gameover') && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="hud-panel-strong w-full max-w-md rounded-xl p-6 text-center">
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/60 p-3">
+          <div className="hud-panel-strong w-full max-w-md max-h-[94%] overflow-y-auto rounded-xl p-4 sm:p-5 text-center">
             <h2
               className={`font-display text-3xl font-extrabold ${
                 hud.phase === 'victory' ? 'text-amber-400' : 'text-red-400'
@@ -1286,6 +1261,11 @@ export default function App() {
           </div>
         </div>
       )}
+      </div>
+      <div className="hidden [@media(max-aspect-ratio:1/1)]:flex items-center gap-2 pt-3 text-xs font-medium text-slate-400">
+        <Maximize2 className="h-3.5 w-3.5 text-amber-400" />
+        <span>Gire o celular deitado para jogar em tela cheia</span>
+      </div>
     </div>
   );
 }
