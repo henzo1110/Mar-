@@ -4,6 +4,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Lock,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
@@ -66,6 +68,7 @@ const INITIAL_HUD: HudSnapshot = {
 };
 
 export default function App() {
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<BoatGameEngine | null>(null);
   const saveRef = useRef<SaveData>(loadSaveData(STAGES.length));
@@ -77,6 +80,45 @@ export default function App() {
     muted: saveRef.current.muted,
   });
   const [contextLost, setContextLost] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const toggleFullscreen = () => {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const active = doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+    if (active) {
+      if (doc.exitFullscreen) {
+        void doc.exitFullscreen().catch(() => {});
+      } else if (doc.webkitExitFullscreen) {
+        void doc.webkitExitFullscreen();
+      }
+      return;
+    }
+    const target = (rootRef.current ?? document.documentElement) as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    if (target.requestFullscreen) {
+      void target.requestFullscreen().catch(() => {});
+    } else if (target.webkitRequestFullscreen) {
+      void target.webkitRequestFullscreen();
+    }
+  };
+
+  useEffect(() => {
+    const syncFs = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      setIsFullscreen(Boolean(doc.fullscreenElement ?? doc.webkitFullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', syncFs);
+    document.addEventListener('webkitfullscreenchange', syncFs);
+    syncFs();
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFs);
+      document.removeEventListener('webkitfullscreenchange', syncFs);
+    };
+  }, []);
 
   useEffect(() => {
     const mount = canvasMountRef.current;
@@ -121,6 +163,7 @@ export default function App() {
           return { isNewBestTime, isNewBestScore };
         },
         onContextLost: () => setContextLost(true),
+        onToggleFullscreen: () => toggleFullscreen(),
       },
     );
 
@@ -168,7 +211,7 @@ export default function App() {
   const isLowHull = hud.hull <= 30 && hud.phase === 'playing';
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#07111e]">
+    <div ref={rootRef} className="relative w-screen h-screen overflow-hidden bg-[#07111e]">
       {/* Dedicated WebGL Mount Container (never unmounted on React HUD updates) */}
       <div ref={canvasMountRef} className="absolute inset-0 w-full h-full" />
 
@@ -224,14 +267,25 @@ export default function App() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleToggleMute}
-              aria-label={hud.muted ? 'Ativar som' : 'Silenciar som'}
-              className="pointer-events-auto hud-panel flex h-10 w-10 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
-            >
-              {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-            </button>
+            <div className="pointer-events-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                title={isFullscreen ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'}
+                aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+                className="hud-panel flex h-10 w-10 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+              >
+                {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleMute}
+                aria-label={hud.muted ? 'Ativar som' : 'Silenciar som'}
+                className="hud-panel flex h-10 w-10 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+              >
+                {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           {/* Bottom Unified Dock: Stage Select + Livery + Primary Action */}
@@ -419,6 +473,16 @@ export default function App() {
 
             <button
               type="button"
+              onClick={toggleFullscreen}
+              title={isFullscreen ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'}
+              aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+              className="hud-panel flex h-10 w-10 items-center justify-center rounded-lg text-slate-100 transition-colors hover:bg-slate-800/90"
+            >
+              {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
               onClick={handleToggleMute}
               title={hud.muted ? 'Ativar som (M)' : 'Silenciar (M)'}
               aria-label="Alternar som"
@@ -554,6 +618,8 @@ export default function App() {
             <span>Espaço: Turbo</span>
             <span aria-hidden="true">·</span>
             <span>C: Câmera</span>
+            <span aria-hidden="true">·</span>
+            <span>F: Tela cheia</span>
           </div>
 
           {/* Mobile / Narrow Touch Controls */}

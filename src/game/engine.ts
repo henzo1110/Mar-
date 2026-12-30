@@ -47,6 +47,7 @@ export interface BoatEngineCallbacks {
     score: number,
   ) => { isNewBestTime: boolean; isNewBestScore: boolean };
   onContextLost?: () => void;
+  onToggleFullscreen?: () => void;
 }
 
 export class BoatGameEngine {
@@ -286,6 +287,10 @@ export class BoatGameEngine {
       }
       if (code === 'KeyM') {
         this.toggleMute();
+        return;
+      }
+      if (code === 'KeyF') {
+        this.callbacks.onToggleFullscreen?.();
         return;
       }
     }
@@ -584,14 +589,15 @@ export class BoatGameEngine {
     // Update animated world props (buoys, mines, rings, barges, lighthouses)
     this.updateWorldProps(dt);
 
-    // Update ocean centered around player boat
+    // Update ocean centered around player boat (denser vertex focus slightly ahead)
     this.ocean.update(
       this.worldTime,
       this.boatX,
-      this.boatZ - 42,
+      this.boatZ - 26,
       this.boatX,
       this.boatZ,
       this.boatSpeed,
+      this.boatYaw,
       this.lightningFlash,
     );
 
@@ -812,22 +818,40 @@ export class BoatGameEngine {
   }
 
   private spawnBoatSpray(dt: number, speed: number): void {
-    this.sprayAccum += dt * (speed > 8 ? (this.isBoosting ? 60 : 32) : 6);
+    const carving = Math.min(1.6, Math.abs(this.boatVx) / 14);
+    this.sprayAccum += dt * (speed > 8 ? (this.isBoosting ? 72 : 40 + carving * 24) : 6);
     while (this.sprayAccum >= 1) {
       this.sprayAccum -= 1;
       const side = Math.random() > 0.5 ? 1 : -1;
-      const spread = (1.1 + Math.random() * 1.4) * (this.isBoosting ? 1.35 : 1.0);
-      this.sky.spawnSpray(
-        this.boatX + side * (1.15 + Math.random() * 0.3),
-        this.boatY + 0.35,
-        this.boatZ + 1.4 + Math.random() * 0.8,
-        side * spread * (2.2 + Math.random() * 1.8) + this.boatVx * 0.25,
-        1.6 + Math.random() * (speed * 0.09),
-        speed * 0.2 + Math.random() * 2,
-        1.6,
-        0.48 + Math.random() * 0.25,
-        'spray',
-      );
+      const isBowSlice = Math.random() > 0.48 && speed > 14;
+      const spread = (1.1 + Math.random() * 1.45) * (this.isBoosting ? 1.4 : 1.0) * (1 + carving * 0.35);
+      if (isBowSlice) {
+        // Sharp side sheets sprayed outward by the V-hull slicing waves
+        this.sky.spawnSpray(
+          this.boatX + side * (0.95 + Math.random() * 0.25),
+          this.boatY + 0.25,
+          this.boatZ - 1.5 + Math.random() * 1.1,
+          side * spread * (3.6 + Math.random() * 2.2) + this.boatVx * 0.15,
+          2.2 + Math.random() * (speed * 0.12),
+          speed * 0.15 + Math.random() * 2.5,
+          1.45,
+          0.42 + Math.random() * 0.22,
+          'spray',
+        );
+      } else {
+        // Twin outboard roostertail & transom spray
+        this.sky.spawnSpray(
+          this.boatX + side * (1.15 + Math.random() * 0.3),
+          this.boatY + 0.35,
+          this.boatZ + 1.4 + Math.random() * 0.8,
+          side * spread * (2.1 + Math.random() * 1.6) + this.boatVx * 0.25,
+          1.7 + Math.random() * (speed * 0.1),
+          speed * 0.24 + Math.random() * 2.5,
+          1.65,
+          0.5 + Math.random() * 0.28,
+          'spray',
+        );
+      }
     }
   }
 

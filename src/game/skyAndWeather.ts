@@ -28,7 +28,17 @@ export interface SkyAndWeatherSystem {
     focusZ: number,
     windX: number,
   ) => void;
-  spawnSpray: (x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, kind?: 'spray' | 'wake' | 'burst') => void;
+  spawnSpray: (
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    size: number,
+    life: number,
+    kind?: 'spray' | 'wake' | 'burst',
+  ) => void;
   spawnExplosion: (x: number, y: number, z: number) => void;
   applyWeather: (weather: WeatherConfig) => void;
   setLightning: (amount: number) => void;
@@ -44,6 +54,7 @@ const SKY_VERT = /* glsl */ `
 `;
 
 const SKY_FRAG = /* glsl */ `
+  uniform float uTime;
   uniform vec3 uTopColor;
   uniform vec3 uMidColor;
   uniform vec3 uHorizonColor;
@@ -51,24 +62,72 @@ const SKY_FRAG = /* glsl */ `
   uniform vec3 uSunDir;
   uniform float uLightning;
   uniform float uSunDiscStrength;
+  uniform float uCloudDensity;
 
   varying vec3 vLocalPos;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.5);
+    return fract(p.x * p.y);
+  }
+
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+
+  float fbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+    for (int i = 0; i < 4; i++) {
+      v += a * noise(p);
+      p = rot * p * 2.03 + vec2(5.2, 1.3);
+      a *= 0.5;
+    }
+    return v;
+  }
 
   void main() {
     vec3 dir = normalize(vLocalPos);
     float h = clamp(dir.y, 0.0, 1.0);
 
     vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.28, h));
-    col = mix(col, uTopColor, smoothstep(0.22, 0.92, h));
+    col = mix(col, uTopColor, smoothstep(0.22, 0.90, h));
 
-    // Sun halo & soft disc
+    // Atmospheric sun glow & crisp solar disc
     float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-    float glow = pow(sunDot, 12.0) * 0.35 * uSunDiscStrength;
-    float disc = smoothstep(0.9965, 0.9992, sunDot) * 1.45 * uSunDiscStrength;
-    col += uSunColor * (glow + disc);
+    float halo = pow(sunDot, 7.0) * 0.34 * uSunDiscStrength;
+    float corona = pow(sunDot, 48.0) * 0.55 * uSunDiscStrength;
+    float disc = smoothstep(0.9968, 0.9992, sunDot) * 1.55 * uSunDiscStrength;
+    col += uSunColor * (halo + corona + disc);
+
+    // Layered drifting procedural clouds
+    if (h > 0.025) {
+      vec2 cloudUv = (dir.xz / (h + 0.16)) * 1.35 + vec2(uTime * 0.014, uTime * 0.008);
+      float cBase = fbm(cloudUv);
+      float cLit = fbm(cloudUv + normalize(uSunDir).xz * 0.14);
+      float cover = smoothstep(0.62 - uCloudDensity * 0.36, 0.90 - uCloudDensity * 0.18, cBase);
+      float edgeFade = smoothstep(0.025, 0.24, h);
+
+      float sunRim = clamp((cBase - cLit) * 2.6 + 0.45, 0.0, 1.0);
+      vec3 cloudShadow = mix(uTopColor * 0.72, uMidColor * 0.85, 0.55);
+      vec3 cloudBright = mix(uHorizonColor * 1.12, uSunColor * 1.08, 0.42 + uSunDiscStrength * 0.25);
+      vec3 cloudCol = mix(cloudShadow, cloudBright, sunRim * (0.55 + sunDot * 0.45));
+      cloudCol += vec3(0.65, 0.80, 1.0) * uLightning * 0.95;
+
+      col = mix(col, cloudCol, cover * edgeFade * (0.62 + uCloudDensity * 0.32));
+    }
 
     // Subtle lightning sky sheet flash
-    col += vec3(0.65, 0.78, 1.0) * uLightning * (0.55 + (1.0 - h) * 0.35);
+    col += vec3(0.62, 0.78, 1.0) * uLightning * (0.48 + (1.0 - h) * 0.35);
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -79,8 +138,22 @@ export function createSkyAndWeather(
   textures: ProceduralTextures,
   isSoftwareGl: boolean,
 ): SkyAndWeatherSystem {
-  // Sky dome centered on camera
-  const skyGeo = new THREE.SphereGeometry(420, 24, 16);
+  const getCloudDensity = (kind: WeatherConfig['kind']): number => {
+    switch (kind) {
+      case 'clear':
+        return 0.28;
+      case 'sunset':
+        return 0.46;
+      case 'fog':
+        return 0.76;
+      case 'rain':
+        return 0.88;
+      case 'storm':
+        return 0.98;
+    }
+  };
+
+  const skyGeo = new THREE.SphereGeometry(430, 28, 18);
   const skyMat = new THREE.ShaderMaterial({
     vertexShader: SKY_VERT,
     fragmentShader: SKY_FRAG,
@@ -88,6 +161,7 @@ export function createSkyAndWeather(
     depthWrite: false,
     fog: false,
     uniforms: {
+      uTime: { value: 0 },
       uTopColor: { value: new THREE.Color(initialWeather.skyTop) },
       uMidColor: { value: new THREE.Color(initialWeather.skyMid) },
       uHorizonColor: { value: new THREE.Color(initialWeather.skyHorizon) },
@@ -95,26 +169,27 @@ export function createSkyAndWeather(
       uSunDir: { value: new THREE.Vector3(...initialWeather.sunDirection).normalize() },
       uLightning: { value: 0 },
       uSunDiscStrength: { value: 1.0 },
+      uCloudDensity: { value: getCloudDensity(initialWeather.kind) },
     },
   });
   const skyMesh = new THREE.Mesh(skyGeo, skyMat);
   skyMesh.frustumCulled = false;
 
-  // Rain streaks (LineSegments for razor-sharp fast angled drops)
-  const rainCount = isSoftwareGl ? 320 : 850;
+  // Rain streaks
+  const rainCount = isSoftwareGl ? 360 : 960;
   const rainPositions = new Float32Array(rainCount * 6);
   const rainOffsets = new Float32Array(rainCount * 3);
   const rainSpeeds = new Float32Array(rainCount);
   for (let i = 0; i < rainCount; i++) {
-    rainOffsets[i * 3] = (Math.random() - 0.5) * 84;
+    rainOffsets[i * 3] = (Math.random() - 0.5) * 86;
     rainOffsets[i * 3 + 1] = Math.random() * 44;
-    rainOffsets[i * 3 + 2] = (Math.random() - 0.5) * 90;
-    rainSpeeds[i] = 36 + Math.random() * 18;
+    rainOffsets[i * 3 + 2] = (Math.random() - 0.5) * 92;
+    rainSpeeds[i] = 38 + Math.random() * 20;
   }
   const rainGeo = new THREE.BufferGeometry();
   rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
   const rainMat = new THREE.LineBasicMaterial({
-    color: 0xcbe4ff,
+    color: 0xd8ecff,
     transparent: true,
     opacity: initialWeather.rainIntensity * 0.55,
     depthWrite: false,
@@ -125,8 +200,8 @@ export function createSkyAndWeather(
 
   let activeRainIntensity = initialWeather.rainIntensity;
 
-  // Pooled water spray / wake / explosion particle system
-  const MAX_PARTICLES = isSoftwareGl ? 140 : 280;
+  // Pooled water spray / wake / explosion particle system (denser for crisp plumes)
+  const MAX_PARTICLES = isSoftwareGl ? 180 : 380;
   const particles: Particle[] = [];
   for (let i = 0; i < MAX_PARTICLES; i++) {
     particles.push({
@@ -160,10 +235,10 @@ export function createSkyAndWeather(
 
   const sprayMat = new THREE.PointsMaterial({
     map: textures.sprayParticle,
-    size: 2.35,
+    size: 2.55,
     sizeAttenuation: true,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.72,
     vertexColors: true,
     depthWrite: false,
   });
@@ -199,18 +274,18 @@ export function createSkyAndWeather(
   }
 
   function spawnExplosion(x: number, y: number, z: number) {
-    for (let i = 0; i < 24; i++) {
-      const ang = (i / 24) * Math.PI * 2 + Math.random() * 0.2;
-      const spd = 4 + Math.random() * 11;
+    for (let i = 0; i < 30; i++) {
+      const ang = (i / 30) * Math.PI * 2 + Math.random() * 0.2;
+      const spd = 4 + Math.random() * 12;
       spawnSpray(
         x,
         y + 0.4,
         z,
         Math.cos(ang) * spd,
-        4.5 + Math.random() * 10,
+        4.5 + Math.random() * 11,
         Math.sin(ang) * spd,
         2.5,
-        0.55 + Math.random() * 0.4,
+        0.55 + Math.random() * 0.45,
         'burst',
       );
     }
@@ -223,24 +298,25 @@ export function createSkyAndWeather(
     skyMat.uniforms.uSunColor.value.setHex(weather.sunColor);
     skyMat.uniforms.uSunDir.value.set(...weather.sunDirection).normalize();
     skyMat.uniforms.uSunDiscStrength.value =
-      weather.kind === 'clear' ? 1.0 : weather.kind === 'sunset' ? 1.35 : weather.kind === 'fog' ? 0.35 : 0.15;
+      weather.kind === 'clear' ? 1.05 : weather.kind === 'sunset' ? 1.4 : weather.kind === 'fog' ? 0.3 : 0.14;
+    skyMat.uniforms.uCloudDensity.value = getCloudDensity(weather.kind);
     activeRainIntensity = weather.rainIntensity;
     rainMesh.visible = weather.rainIntensity > 0.02;
-    rainMat.opacity = Math.min(0.62, weather.rainIntensity * 0.52);
+    rainMat.opacity = Math.min(0.64, weather.rainIntensity * 0.54);
   }
 
   return {
     skyMesh,
     rainMesh,
     sprayPoints,
-    update(dt, _time, focusX, focusY, focusZ, windX) {
+    update(dt, time, focusX, focusY, focusZ, windX) {
       skyMesh.position.set(focusX, 0, focusZ);
+      skyMat.uniforms.uTime.value = time;
 
-      // Update rain streaks
       if (rainMesh.visible) {
         const posArr = (rainGeo.attributes.position as THREE.BufferAttribute).array as Float32Array;
         const activeCount = Math.floor(rainCount * Math.min(1, activeRainIntensity));
-        const streakLen = 1.9 + activeRainIntensity * 1.4;
+        const streakLen = 2.0 + activeRainIntensity * 1.5;
         for (let i = 0; i < rainCount; i++) {
           if (i >= activeCount) {
             posArr[i * 6 + 1] = -999;
@@ -249,17 +325,17 @@ export function createSkyAndWeather(
           }
           let rx = rainOffsets[i * 3];
           let ry = rainOffsets[i * 3 + 1] - rainSpeeds[i] * dt;
-          let rz = rainOffsets[i * 3 + 2] + 6.5 * dt;
-          rx += windX * 2.1 * dt;
+          let rz = rainOffsets[i * 3 + 2] + 7.2 * dt;
+          rx += windX * 2.2 * dt;
           if (ry < -1) {
             ry += 44;
-            rx = (Math.random() - 0.5) * 84;
-            rz = (Math.random() - 0.5) * 90;
+            rx = (Math.random() - 0.5) * 86;
+            rz = (Math.random() - 0.5) * 92;
           }
-          if (rx > 42) rx -= 84;
-          if (rx < -42) rx += 84;
-          if (rz > 45) rz -= 90;
-          if (rz < -45) rz += 90;
+          if (rx > 43) rx -= 86;
+          if (rx < -43) rx += 86;
+          if (rz > 46) rz -= 92;
+          if (rz < -46) rz += 92;
           rainOffsets[i * 3] = rx;
           rainOffsets[i * 3 + 1] = ry;
           rainOffsets[i * 3 + 2] = rz;
@@ -270,14 +346,13 @@ export function createSkyAndWeather(
           posArr[i * 6] = wx;
           posArr[i * 6 + 1] = wy;
           posArr[i * 6 + 2] = wz;
-          posArr[i * 6 + 3] = wx - windX * 0.22;
+          posArr[i * 6 + 3] = wx - windX * 0.24;
           posArr[i * 6 + 4] = wy + streakLen;
-          posArr[i * 6 + 5] = wz - 0.32;
+          posArr[i * 6 + 5] = wz - 0.34;
         }
         (rainGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
       }
 
-      // Update spray & burst particles
       for (let i = 0; i < MAX_PARTICLES; i++) {
         const p = particles[i];
         if (!p.active) continue;
@@ -291,10 +366,10 @@ export function createSkyAndWeather(
         p.y += p.vy * dt;
         p.z += p.vz * dt;
         if (p.kind !== 'wake') {
-          p.vy -= 13.5 * dt;
+          p.vy -= 14.0 * dt;
         } else {
-          p.vx *= 0.96;
-          p.vz *= 0.96;
+          p.vx *= 0.95;
+          p.vz *= 0.95;
         }
 
         const fade = 1 - p.age / p.life;
@@ -304,11 +379,11 @@ export function createSkyAndWeather(
 
         if (p.kind === 'burst') {
           pColor[i * 3] = 1.0 * fade + 0.15;
-          pColor[i * 3 + 1] = 0.45 * fade;
-          pColor[i * 3 + 2] = 0.1 * fade;
+          pColor[i * 3 + 1] = 0.48 * fade;
+          pColor[i * 3 + 2] = 0.14 * fade;
         } else {
-          pColor[i * 3] = 0.88 * fade + 0.12;
-          pColor[i * 3 + 1] = 0.95 * fade + 0.05;
+          pColor[i * 3] = 0.9 * fade + 0.1;
+          pColor[i * 3 + 1] = 0.96 * fade + 0.04;
           pColor[i * 3 + 2] = 1.0;
         }
       }
