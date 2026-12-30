@@ -2,13 +2,17 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   BOAT_LIVERIES,
+  BoatModelId,
+  BoatPhysicsStats,
   CameraMode,
   GamePhase,
   HudEventFlash,
   HudSnapshot,
   InputState,
+  RacerStanding,
   StageDefinition,
 } from './types';
+import { getBoatSpec } from './boats';
 import { STAGES, sampleCourseCenterX } from './levels';
 import { createProceduralTextures, ProceduralTextures } from './textures';
 import { createOceanSystem, OceanSystem, sampleWaveHeight, sampleWaveNormal } from './ocean';
@@ -16,6 +20,14 @@ import { BoatRig, createBoatRig } from './boatModel';
 import { createSkyAndWeather, SkyAndWeatherSystem } from './skyAndWeather';
 import { buildStageWorld, StageWorld } from './worldObjects';
 import { BoatAudioEngine } from './audio';
+import {
+  ActiveBot,
+  disposeBots,
+  resetBotsAtStart,
+  spawnBots,
+  updateBotsIdle,
+  updateBotsRace,
+} from './bots';
 
 // Reusable scratch objects to keep the render loop GC-free
 const _waveNormal = new THREE.Vector3();
@@ -45,7 +57,9 @@ export interface BoatEngineCallbacks {
     stars: number,
     time: number,
     score: number,
+    coinsEarned: number,
   ) => { isNewBestTime: boolean; isNewBestScore: boolean };
+  onCoinsEarned?: (amount: number) => void;
   onContextLost?: () => void;
   onToggleFullscreen?: () => void;
 }
@@ -71,6 +85,10 @@ export class BoatGameEngine {
   private phase: GamePhase = 'menu';
   private cameraMode: CameraMode = 'chase';
   private liveryId = 'amber';
+  private boatModelId: BoatModelId = 'marlin';
+  private boatStats: BoatPhysicsStats = getBoatSpec('marlin').physics;
+  private shopAngleOffset = 0;
+  private bots: ActiveBot[] = [];
 
   // Simulation state
   private frameId = 0;
@@ -109,6 +127,14 @@ export class BoatGameEngine {
   private combo = 1;
   private comboTimer = 0;
   private checkpointsPassed = 0;
+  private coinsCollected = 0;
+  private bonusCoins = 0;
+  private coinStreak = 0;
+  private coinStreakTimer = 0;
+  private playerFinished = false;
+  private playerFinishTime: number | null = null;
+  private racePosition = 1;
+  private standings: RacerStanding[] = [];
   private resultStars = 0;
   private resultReason: 'finish' | 'timeout' | 'hull' = 'finish';
   private isNewBestTime = false;
@@ -147,15 +173,21 @@ export class BoatGameEngine {
     container: HTMLElement,
     initialStageId: number,
     initialLiveryId: string,
+    initialBoatId: BoatModelId,
     initialMuted: boolean,
     callbacks: BoatEngineCallbacks,
   ) {
     this.container = container;
     this.callbacks = callbacks;
     this.liveryId = initialLiveryId;
+    this.boatModelId = initialBoatId;
+    this.boatStats = getBoatSpec(initialBoatId).physics;
     this.audio.setMuted(initialMuted);
 
     this.isSoftwareGl = detectSoftwareGl();
+    const isMobile =
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
@@ -163,10 +195,13 @@ export class BoatGameEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
-    );
+    this.renderer.toneMappingExposure = 1.1;
+    const targetDpr = this.isSoftwareGl
+      ? 1
+      : isMobile
+        ? Math.min(window.devicePixelRatio || 1, 1.85)
+        : Math.min(window.devicePixelRatio || 1, 2.0);
+    this.renderer.setPixelRatio(targetDpr);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
@@ -193,21 +228,22 @@ export class BoatGameEngine {
     this.textures = createProceduralTextures(maxAniso);
 
     // Balanced outdoor 3-point + hemisphere lighting rig
-    this.hemiLight = new THREE.HemisphereLight(0x87cefa, 0x0e4d64, 1.0);
+    this.hemiLight = new THREE.HemisphereLight(0x87cefa, 0x0e4d64, 1.05);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff3d1, 2.4);
+    this.sunLight = new THREE.DirectionalLight(0xfff3d1, 2.45);
     this.sunLight.castShadow = !this.isSoftwareGl;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    const shadowRes = isMobile ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 5;
-    this.sunLight.shadow.camera.far = 120;
-    const d = 32;
+    this.sunLight.shadow.camera.far = 110;
+    const d = 22;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.02;
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = 0.018;
     this.scene.add(this.sunLight, this.sunLight.target);
 
     this.rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.65);
@@ -221,15 +257,17 @@ export class BoatGameEngine {
     const startStage = STAGES.find((s) => s.id === initialStageId) ?? STAGES[0];
     this.stage = startStage;
 
-    this.ocean = createOceanSystem(startStage.weather, this.isSoftwareGl);
+    this.ocean = createOceanSystem(startStage.weather, this.isSoftwareGl, isMobile);
     this.scene.add(this.ocean.mesh);
 
-    this.sky = createSkyAndWeather(startStage.weather, this.textures, this.isSoftwareGl);
+    this.sky = createSkyAndWeather(startStage.weather, this.textures, this.isSoftwareGl, isMobile);
     this.scene.add(this.sky.skyMesh, this.sky.rainMesh, this.sky.sprayPoints);
 
     const livery = BOAT_LIVERIES.find((l) => l.id === this.liveryId) ?? BOAT_LIVERIES[0];
-    this.boat = createBoatRig(this.textures, livery, this.isSoftwareGl);
+    this.boat = createBoatRig(this.textures, livery, this.isSoftwareGl, this.boatModelId);
     this.scene.add(this.boat.root);
+
+    this.bots = spawnBots(this.scene, this.textures, this.isSoftwareGl, this.boatModelId);
 
     this.loadStage(startStage.id);
     this.resetBoatAtStart();
@@ -322,6 +360,43 @@ export class BoatGameEngine {
     this.boat.applyLivery(found);
   }
 
+  public setBoatModel(modelId: BoatModelId): void {
+    if (this.boatModelId === modelId && this.boat.modelId === modelId) return;
+    this.boatModelId = modelId;
+    this.boatStats = getBoatSpec(modelId).physics;
+    const prevPos = this.boat.root.position.clone();
+    const prevRot = this.boat.hullGroup.rotation.clone();
+    this.scene.remove(this.boat.root);
+    this.boat.dispose();
+
+    const livery = BOAT_LIVERIES.find((l) => l.id === this.liveryId) ?? BOAT_LIVERIES[0];
+    this.boat = createBoatRig(this.textures, livery, this.isSoftwareGl, modelId);
+    this.boat.root.position.copy(prevPos);
+    this.boat.hullGroup.rotation.copy(prevRot);
+    this.boat.setSpotlightIntensity(this.stage.weather.boatLightIntensity);
+    this.scene.add(this.boat.root);
+    this.shopAngleOffset += 0.35;
+
+    // Refresh rival boats so they always use distinct hulls from the player
+    disposeBots(this.scene, this.bots);
+    this.bots = spawnBots(this.scene, this.textures, this.isSoftwareGl, modelId);
+  }
+
+  public setShopMode(active: boolean, boatId?: BoatModelId): void {
+    if (boatId) this.setBoatModel(boatId);
+    this.phase = active ? 'shop' : 'menu';
+    if (active) {
+      this.boatSpeed = 0;
+      this.boatVx = 0;
+    }
+    this.emitHud();
+  }
+
+  public playPurchaseSound(): void {
+    this.audio.unlock();
+    this.audio.playPurchase();
+  }
+
   public toggleMute(): boolean {
     const next = !this.audio.isMuted();
     this.audio.unlock();
@@ -347,9 +422,10 @@ export class BoatGameEngine {
   public startRace(stageId?: number): void {
     this.audio.unlock();
     const targetId = stageId ?? this.stage.id;
+    this.phase = 'countdown';
     this.loadStage(targetId);
     this.resetBoatAtStart();
-    this.phase = 'countdown';
+    resetBotsAtStart(this.bots, this.stage, this.worldTime, true);
     this.countdownTimer = 2.6;
     this.lastCountdownInt = 4;
     this.elapsedTime = 0;
@@ -358,6 +434,13 @@ export class BoatGameEngine {
     this.combo = 1;
     this.comboTimer = 0;
     this.checkpointsPassed = 0;
+    this.coinsCollected = 0;
+    this.bonusCoins = 0;
+    this.coinStreak = 0;
+    this.coinStreakTimer = 0;
+    this.playerFinished = false;
+    this.playerFinishTime = null;
+    this.updateStandings();
     this.isNewBestTime = false;
     this.isNewBestScore = false;
     this.eventFlash = null;
@@ -444,6 +527,9 @@ export class BoatGameEngine {
     this.boat.setTurboVisual(false, this.worldTime);
     this.boat.root.position.set(this.boatX, this.boatY, this.boatZ);
     this.boat.hullGroup.rotation.set(0, 0, 0);
+    const showBots = this.phase === 'countdown' || this.phase === 'playing';
+    resetBotsAtStart(this.bots, this.stage, this.worldTime, showBots);
+    this.updateStandings();
   }
 
   private triggerFlash(text: string, tone: HudEventFlash['tone']): void {
@@ -455,25 +541,90 @@ export class BoatGameEngine {
     this.eventFlashTimer = 1.6;
   }
 
+  private updateStandings(): void {
+    const playerLivery = BOAT_LIVERIES.find((l) => l.id === this.liveryId) ?? BOAT_LIVERIES[0];
+    const entries: Array<{
+      id: string;
+      name: string;
+      isPlayer: boolean;
+      finished: boolean;
+      finishTime: number | null;
+      z: number;
+      color: string;
+    }> = [
+      {
+        id: 'player',
+        name: 'Você',
+        isPlayer: true,
+        finished: this.playerFinished,
+        finishTime: this.playerFinishTime,
+        z: this.boatZ,
+        color: playerLivery.swatch,
+      },
+      ...this.bots.map((b) => ({
+        id: b.profile.id,
+        name: b.profile.name,
+        isPlayer: false,
+        finished: b.finished,
+        finishTime: b.finishTime,
+        z: b.z,
+        color: b.profile.livery.swatch,
+      })),
+    ];
+
+    entries.sort((a, b) => {
+      if (a.finished && b.finished) {
+        return (a.finishTime ?? 9999) - (b.finishTime ?? 9999);
+      }
+      if (a.finished !== b.finished) return a.finished ? -1 : 1;
+      return a.z - b.z; // more negative z = further ahead
+    });
+
+    this.standings = entries.map((e, idx) => ({
+      id: e.id,
+      name: e.name,
+      isPlayer: e.isPlayer,
+      position: idx + 1,
+      finished: e.finished,
+      finishTime: e.finishTime,
+      color: e.color,
+    }));
+
+    const playerEntry = this.standings.find((s) => s.isPlayer);
+    this.racePosition = playerEntry ? playerEntry.position : 1;
+  }
+
   private finishStage(reason: 'finish' | 'timeout' | 'hull'): void {
     this.resultReason = reason;
     if (reason === 'finish') {
+      this.playerFinished = true;
+      this.playerFinishTime = this.elapsedTime;
+      this.updateStandings();
       this.phase = 'victory';
       const [, t2, t3] = this.stage.targetTimes;
       this.resultStars = this.elapsedTime <= t3 ? 3 : this.elapsedTime <= t2 ? 2 : 1;
       const timeBonus = Math.round(Math.max(0, this.timeRemaining) * 45);
       const hullBonus = Math.round(this.hull * 12);
       this.score += timeBonus + hullBonus;
+      const podiumBonuses = [50, 30, 15, 5];
+      this.bonusCoins = podiumBonuses[Math.min(3, Math.max(0, this.racePosition - 1))];
+      const totalEarned = this.coinsCollected + this.bonusCoins;
       const res = this.callbacks.onStageFinished(
         this.stage.id,
         this.resultStars,
         this.elapsedTime,
         this.score,
+        totalEarned,
       );
       this.isNewBestTime = res.isNewBestTime;
       this.isNewBestScore = res.isNewBestScore;
       this.audio.playVictory();
     } else {
+      this.updateStandings();
+      this.bonusCoins = 0;
+      if (this.coinsCollected > 0) {
+        this.callbacks.onCoinsEarned?.(this.coinsCollected);
+      }
       this.phase = 'gameover';
       this.resultStars = 0;
       this.audio.playImpact();
@@ -505,7 +656,7 @@ export class BoatGameEngine {
     if (this.disposed) return;
 
     const rawDt = this.clock.getDelta();
-    const dt = Math.min(rawDt, 0.05);
+    const dt = Math.min(rawDt, 0.035);
 
     if (this.phase !== 'paused') {
       this.worldTime += dt;
@@ -568,6 +719,10 @@ export class BoatGameEngine {
 
     if (this.phase === 'menu' || this.phase === 'victory' || this.phase === 'gameover') {
       this.updateAttractMode(dt);
+    } else if (this.phase === 'shop') {
+      this.updateWaveBuoyancyIdle(dt);
+      this.shopAngleOffset += dt * 0.42;
+      this.boat.hullGroup.rotation.y = this.shopAngleOffset * 0.25;
     } else if (this.phase === 'countdown') {
       this.countdownTimer -= dt;
       const cInt = Math.ceil(this.countdownTimer);
@@ -576,6 +731,7 @@ export class BoatGameEngine {
         this.audio.playCountdownBeep(false);
       }
       this.updateWaveBuoyancyIdle(dt);
+      updateBotsIdle(this.bots, this.stage, this.worldTime, dt);
       if (this.countdownTimer <= 0) {
         this.phase = 'playing';
         this.audio.playCountdownBeep(true);
@@ -584,6 +740,18 @@ export class BoatGameEngine {
       }
     } else if (this.phase === 'playing') {
       this.updateGameplay(dt);
+      updateBotsRace(
+        this.bots,
+        this.stage,
+        this.stageWorld,
+        this.boatX,
+        this.boatZ,
+        this.elapsedTime,
+        this.worldTime,
+        dt,
+      );
+      this.resolvePlayerBotContacts();
+      this.updateStandings();
     }
 
     // Update animated world props (buoys, mines, rings, barges, lighthouses)
@@ -625,9 +793,9 @@ export class BoatGameEngine {
       w.rainIntensity,
     );
 
-    // Throttled HUD updates (~16Hz) to keep React silky fast
+    // Throttled HUD updates (~12Hz) to eliminate React re-render jank on mobile
     this.hudEmitAccum += dt;
-    if (this.hudEmitAccum >= 0.06) {
+    if (this.hudEmitAccum >= 0.082) {
       this.hudEmitAccum = 0;
       this.emitHud();
     }
@@ -683,6 +851,10 @@ export class BoatGameEngine {
       this.comboTimer -= dt;
       if (this.comboTimer <= 0) this.combo = 1;
     }
+    if (this.coinStreakTimer > 0) {
+      this.coinStreakTimer -= dt;
+      if (this.coinStreakTimer <= 0) this.coinStreak = 0;
+    }
 
     if (this.timeRemaining <= 0) {
       this.timeRemaining = 0;
@@ -695,25 +867,27 @@ export class BoatGameEngine {
     const steer = Math.abs(this.input.steerAnalog) > 0.05 ? this.input.steerAnalog : keySteer;
     const throttle = this.input.down ? -0.55 : this.input.up ? 1.0 : 0.72; // arcade forward bias
 
-    // Turbo boost logic
+    // Turbo boost logic (uses boat spec stats)
+    const bs = this.boatStats;
     const wantsBoost = this.input.boost && this.boost > 2 && !this.input.down;
     this.isBoosting = wantsBoost;
     if (this.isBoosting) {
-      this.boost = Math.max(0, this.boost - dt * 34);
+      this.boost = Math.max(0, this.boost - dt * bs.boostDrain);
     } else {
-      this.boost = Math.min(100, this.boost + dt * 5.2);
+      this.boost = Math.min(100, this.boost + dt * bs.boostRegen);
     }
 
-    const baseMaxSpeed = 42;
-    const boostAdd = this.isBoosting ? 18 : 0;
+    const baseMaxSpeed = bs.maxSpeed;
+    const boostAdd = this.isBoosting ? bs.boostBonus : 0;
     const targetSpeed = Math.max(6, throttle * (baseMaxSpeed + boostAdd));
-    const accelRate = this.isBoosting ? 4.8 : throttle < 0 ? 5.2 : 2.35;
+    const accelRate = this.isBoosting ? bs.accelRate * 1.9 : throttle < 0 ? 5.4 : bs.accelRate;
     this.boatSpeed = THREE.MathUtils.damp(this.boatSpeed, targetSpeed, accelRate, dt);
 
-    // Responsive arcade lateral carving + wind push
-    const steerPower = this.isAirborne ? 11 : 31;
-    const targetVx = steer * steerPower + (this.isAirborne ? this.windCurrent * 0.8 : this.windCurrent * 1.15);
-    this.boatVx = THREE.MathUtils.damp(this.boatVx, targetVx, this.isAirborne ? 2.2 : 6.8, dt);
+    // Responsive arcade lateral carving + wind resistance
+    const steerPower = this.isAirborne ? bs.steerPower * 0.36 : bs.steerPower;
+    const windPush = this.windCurrent * (this.isAirborne ? 0.8 : 1.15) * bs.windDriftMult;
+    const targetVx = steer * steerPower + windPush;
+    this.boatVx = THREE.MathUtils.damp(this.boatVx, targetVx, this.isAirborne ? 2.2 : bs.steerDamp, dt);
 
     this.boatX += this.boatVx * dt;
     this.boatZ -= this.boatSpeed * dt;
@@ -751,7 +925,7 @@ export class BoatGameEngine {
               this.lastRampId = i;
               this.isAirborne = true;
               this.airTime = 0;
-              this.boatVy = Math.max(11.5, this.boatSpeed * 0.34);
+              this.boatVy = Math.max(11.5, this.boatSpeed * 0.34) * bs.jumpMult;
               this.boost = Math.min(100, this.boost + 18);
               this.audio.playJumpLaunch();
               this.triggerFlash('SALTO!', 'sky');
@@ -819,9 +993,11 @@ export class BoatGameEngine {
 
   private spawnBoatSpray(dt: number, speed: number): void {
     const carving = Math.min(1.6, Math.abs(this.boatVx) / 14);
-    this.sprayAccum += dt * (speed > 8 ? (this.isBoosting ? 72 : 40 + carving * 24) : 6);
-    while (this.sprayAccum >= 1) {
+    this.sprayAccum += dt * (speed > 8 ? (this.isBoosting ? 46 : 28 + carving * 16) : 5);
+    let spawned = 0;
+    while (this.sprayAccum >= 1 && spawned < 3) {
       this.sprayAccum -= 1;
+      spawned++;
       const side = Math.random() > 0.5 ? 1 : -1;
       const isBowSlice = Math.random() > 0.48 && speed > 14;
       const spread = (1.1 + Math.random() * 1.45) * (this.isBoosting ? 1.4 : 1.0) * (1 + carving * 0.35);
@@ -857,7 +1033,8 @@ export class BoatGameEngine {
 
   private applyHullDamage(amount: number, label: string): void {
     if (this.invulnTimer > 0) return;
-    this.hull = Math.max(0, this.hull - amount);
+    const realDmg = Math.max(4, Math.round(amount * this.boatStats.hullDamageMult));
+    this.hull = Math.max(0, this.hull - realDmg);
     this.invulnTimer = 1.25;
     this.damageFlash = 0.85;
     this.hitShake = 0.9;
@@ -894,6 +1071,27 @@ export class BoatGameEngine {
         this.boatSpeed = Math.max(this.boatSpeed, 52);
         this.audio.playRingCollect(this.combo);
         this.triggerFlash(`TURBO +${pts}`, 'amber');
+      }
+    }
+
+    // 1b. Collectible 3D Gold Coins
+    for (const coin of this.stageWorld.coins) {
+      if (coin.collected) continue;
+      const dz = this.boatZ - coin.z;
+      if (Math.abs(dz) > 3.6) continue;
+      const dx = this.boatX - coin.x;
+      if (Math.abs(dx) > 3.5) continue;
+      const waveY = sampleWaveHeight(coin.x, coin.z, this.worldTime, w.waveAmp, w.waveFreq, w.waveSpeed, w.waveChop);
+      const dy = this.boatY + 0.85 - (waveY + coin.yOffset);
+      if (dx * dx + dz * dz < 3.4 * 3.4 && Math.abs(dy) < 3.8) {
+        coin.collected = true;
+        coin.mesh.visible = false;
+        this.coinsCollected += coin.value;
+        this.coinStreak++;
+        this.coinStreakTimer = 2.6;
+        this.score += 50 * coin.value * this.combo;
+        this.boost = Math.min(100, this.boost + 3.5 * coin.value);
+        this.audio.playCoin(this.coinStreak);
       }
     }
 
@@ -987,6 +1185,13 @@ export class BoatGameEngine {
       rg.innerRing.rotation.z += dt * 2.2;
     }
 
+    for (const coin of this.stageWorld.coins) {
+      if (coin.collected) continue;
+      const wy = sampleWaveHeight(coin.x, coin.z, this.worldTime, w.waveAmp, w.waveFreq, w.waveSpeed, w.waveChop);
+      coin.mesh.position.y = wy + coin.yOffset + Math.sin(this.worldTime * 3.2 + coin.phase) * 0.24;
+      coin.mesh.rotation.y += dt * 3.4;
+    }
+
     for (const bg of this.stageWorld.barges) {
       bg.x = bg.baseX + Math.sin(this.worldTime * bg.patrolSpeed + bg.phase) * bg.patrolAmp;
       const wy = sampleWaveHeight(bg.x, bg.z, this.worldTime, w.waveAmp, w.waveFreq, w.waveSpeed, w.waveChop);
@@ -1000,10 +1205,45 @@ export class BoatGameEngine {
     }
   }
 
+  private resolvePlayerBotContacts(): void {
+    if (this.isAirborne) return;
+    for (const bot of this.bots) {
+      const dx = this.boatX - bot.x;
+      const dz = this.boatZ - bot.z;
+      const dSq = dx * dx + dz * dz;
+      const minDist = 3.25;
+      if (dSq > 0.01 && dSq < minDist * minDist) {
+        const d = Math.sqrt(dSq);
+        const nx = dx / d;
+        const nz = dz / d;
+        const overlap = (minDist - d) * 0.52;
+        this.boatX += nx * overlap;
+        this.boatZ += nz * overlap;
+        bot.x -= nx * overlap;
+        bot.z -= nz * overlap;
+        this.boatVx += nx * 6.5;
+        bot.vx -= nx * 6.5;
+        this.hitShake = Math.max(this.hitShake, 0.18);
+      }
+    }
+  }
+
   private updateCamera(dt: number): void {
     let targetFov = 62;
 
-    if (this.phase === 'menu' || this.phase === 'victory' || this.phase === 'gameover') {
+    if (this.phase === 'shop') {
+      // Hero turntable showcase right over the live ocean waves
+      const orbitAng = this.shopAngleOffset * 0.52 + 0.55;
+      const dist = 10.6;
+      _targetCamPos.set(
+        this.boatX + Math.sin(orbitAng) * dist,
+        this.boatY + 3.85 + Math.sin(this.worldTime * 0.5) * 0.25,
+        this.boatZ + Math.cos(orbitAng) * dist,
+      );
+      // Offset look slightly down so boat sits cleanly above the shop card
+      _targetLook.set(this.boatX, this.boatY + 0.25, this.boatZ - 0.1);
+      targetFov = 48;
+    } else if (this.phase === 'menu' || this.phase === 'victory' || this.phase === 'gameover') {
       // Dramatic sweeping showcase angle framing the boat & horizon
       const orbitAng = Math.sin(this.worldTime * 0.22) * 0.72 + 0.42;
       const dist = 12.5;
@@ -1101,6 +1341,11 @@ export class BoatGameEngine {
       resultReason: this.resultReason,
       isNewBestTime: this.isNewBestTime,
       isNewBestScore: this.isNewBestScore,
+      racePosition: this.racePosition,
+      totalRacers: 1 + this.bots.length,
+      coinsCollected: this.coinsCollected,
+      bonusCoins: this.bonusCoins,
+      standings: this.standings,
     });
   }
 
@@ -1113,6 +1358,7 @@ export class BoatGameEngine {
     window.removeEventListener('resize', this.resizeHandler);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.contextLostHandler);
     if (this.stageWorld) this.stageWorld.dispose();
+    disposeBots(this.scene, this.bots);
     this.boat.dispose();
     this.ocean.dispose();
     this.sky.dispose();

@@ -1,6 +1,9 @@
-import { SaveData, StageProgress } from './types';
+import { BoatModelId, SaveData, StageProgress } from './types';
+import { BOAT_SPECS } from './boats';
 
 const STORAGE_KEY = 'mare_bravia_save_v1';
+
+const VALID_BOAT_IDS = new Set<BoatModelId>(BOAT_SPECS.map((b) => b.id));
 
 export function createDefaultSave(stageCount = 5): SaveData {
   const stages: Record<number, StageProgress> = {};
@@ -15,6 +18,9 @@ export function createDefaultSave(stageCount = 5): SaveData {
   return {
     stages,
     selectedLivery: 'amber',
+    selectedBoatId: 'marlin',
+    ownedBoatIds: ['marlin'],
+    coins: 0,
     muted: false,
   };
 }
@@ -28,6 +34,27 @@ export function loadSaveData(stageCount = 5): SaveData {
     const merged = createDefaultSave(stageCount);
     if (parsed.selectedLivery && typeof parsed.selectedLivery === 'string') {
       merged.selectedLivery = parsed.selectedLivery;
+    }
+    if (Array.isArray(parsed.ownedBoatIds)) {
+      const validOwned = new Set<BoatModelId>(['marlin']);
+      for (const id of parsed.ownedBoatIds) {
+        if (VALID_BOAT_IDS.has(id as BoatModelId)) {
+          validOwned.add(id as BoatModelId);
+        }
+      }
+      merged.ownedBoatIds = Array.from(validOwned);
+    }
+    if (
+      parsed.selectedBoatId &&
+      VALID_BOAT_IDS.has(parsed.selectedBoatId) &&
+      merged.ownedBoatIds.includes(parsed.selectedBoatId)
+    ) {
+      merged.selectedBoatId = parsed.selectedBoatId;
+    } else {
+      merged.selectedBoatId = 'marlin';
+    }
+    if (typeof parsed.coins === 'number' && Number.isFinite(parsed.coins)) {
+      merged.coins = Math.max(0, Math.floor(parsed.coins));
     }
     if (typeof parsed.muted === 'boolean') {
       merged.muted = parsed.muted;

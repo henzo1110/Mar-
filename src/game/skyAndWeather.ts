@@ -83,13 +83,14 @@ const SKY_FRAG = /* glsl */ `
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
   }
 
-  float fbm(vec2 p) {
+  // Fast 3-octave cloud fBM (single lookup per sky pixel)
+  float fbm3(vec2 p) {
     float v = 0.0;
     float a = 0.5;
     mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
       v += a * noise(p);
-      p = rot * p * 2.03 + vec2(5.2, 1.3);
+      p = rot * p * 2.05 + vec2(5.2, 1.3);
       a *= 0.5;
     }
     return v;
@@ -102,32 +103,28 @@ const SKY_FRAG = /* glsl */ `
     vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.28, h));
     col = mix(col, uTopColor, smoothstep(0.22, 0.90, h));
 
-    // Atmospheric sun glow & crisp solar disc
     float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
     float halo = pow(sunDot, 7.0) * 0.34 * uSunDiscStrength;
-    float corona = pow(sunDot, 48.0) * 0.55 * uSunDiscStrength;
-    float disc = smoothstep(0.9968, 0.9992, sunDot) * 1.55 * uSunDiscStrength;
+    float corona = pow(sunDot, 48.0) * 0.52 * uSunDiscStrength;
+    float disc = smoothstep(0.9968, 0.9992, sunDot) * 1.5 * uSunDiscStrength;
     col += uSunColor * (halo + corona + disc);
 
-    // Layered drifting procedural clouds
-    if (h > 0.025) {
-      vec2 cloudUv = (dir.xz / (h + 0.16)) * 1.35 + vec2(uTime * 0.014, uTime * 0.008);
-      float cBase = fbm(cloudUv);
-      float cLit = fbm(cloudUv + normalize(uSunDir).xz * 0.14);
-      float cover = smoothstep(0.62 - uCloudDensity * 0.36, 0.90 - uCloudDensity * 0.18, cBase);
-      float edgeFade = smoothstep(0.025, 0.24, h);
-
-      float sunRim = clamp((cBase - cLit) * 2.6 + 0.45, 0.0, 1.0);
+    if (h > 0.03) {
+      vec2 cloudUv = (dir.xz / (h + 0.16)) * 1.32 + vec2(uTime * 0.014, uTime * 0.008);
+      float cBase = fbm3(cloudUv);
+      float cover = smoothstep(0.60 - uCloudDensity * 0.36, 0.88 - uCloudDensity * 0.18, cBase);
+      float edgeFade = smoothstep(0.03, 0.24, h);
       vec3 cloudShadow = mix(uTopColor * 0.72, uMidColor * 0.85, 0.55);
-      vec3 cloudBright = mix(uHorizonColor * 1.12, uSunColor * 1.08, 0.42 + uSunDiscStrength * 0.25);
-      vec3 cloudCol = mix(cloudShadow, cloudBright, sunRim * (0.55 + sunDot * 0.45));
-      cloudCol += vec3(0.65, 0.80, 1.0) * uLightning * 0.95;
-
-      col = mix(col, cloudCol, cover * edgeFade * (0.62 + uCloudDensity * 0.32));
+      vec3 cloudBright = mix(uHorizonColor * 1.12, uSunColor * 1.08, 0.38 + uSunDiscStrength * 0.25);
+      float lit = smoothstep(0.35, 0.85, cBase + sunDot * 0.28);
+      vec3 cloudCol = mix(cloudShadow, cloudBright, lit);
+      cloudCol += vec3(0.65, 0.80, 1.0) * uLightning * 0.92;
+      col = mix(col, cloudCol, cover * edgeFade * (0.60 + uCloudDensity * 0.32));
     }
 
-    // Subtle lightning sky sheet flash
     col += vec3(0.62, 0.78, 1.0) * uLightning * (0.48 + (1.0 - h) * 0.35);
+    // Subtle dithering prevents 8-bit banding across smooth sky gradients
+    col += (hash21(gl_FragCoord.xy) - 0.5) * 0.0045;
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -137,6 +134,7 @@ export function createSkyAndWeather(
   initialWeather: WeatherConfig,
   textures: ProceduralTextures,
   isSoftwareGl: boolean,
+  isMobile = false,
 ): SkyAndWeatherSystem {
   const getCloudDensity = (kind: WeatherConfig['kind']): number => {
     switch (kind) {
@@ -153,7 +151,7 @@ export function createSkyAndWeather(
     }
   };
 
-  const skyGeo = new THREE.SphereGeometry(430, 28, 18);
+  const skyGeo = new THREE.SphereGeometry(420, 48, 32);
   const skyMat = new THREE.ShaderMaterial({
     vertexShader: SKY_VERT,
     fragmentShader: SKY_FRAG,
@@ -175,15 +173,14 @@ export function createSkyAndWeather(
   const skyMesh = new THREE.Mesh(skyGeo, skyMat);
   skyMesh.frustumCulled = false;
 
-  // Rain streaks
-  const rainCount = isSoftwareGl ? 360 : 960;
+  const rainCount = isSoftwareGl ? 240 : isMobile ? 420 : 720;
   const rainPositions = new Float32Array(rainCount * 6);
   const rainOffsets = new Float32Array(rainCount * 3);
   const rainSpeeds = new Float32Array(rainCount);
   for (let i = 0; i < rainCount; i++) {
-    rainOffsets[i * 3] = (Math.random() - 0.5) * 86;
+    rainOffsets[i * 3] = (Math.random() - 0.5) * 84;
     rainOffsets[i * 3 + 1] = Math.random() * 44;
-    rainOffsets[i * 3 + 2] = (Math.random() - 0.5) * 92;
+    rainOffsets[i * 3 + 2] = (Math.random() - 0.5) * 90;
     rainSpeeds[i] = 38 + Math.random() * 20;
   }
   const rainGeo = new THREE.BufferGeometry();
@@ -200,8 +197,7 @@ export function createSkyAndWeather(
 
   let activeRainIntensity = initialWeather.rainIntensity;
 
-  // Pooled water spray / wake / explosion particle system (denser for crisp plumes)
-  const MAX_PARTICLES = isSoftwareGl ? 180 : 380;
+  const MAX_PARTICLES = isSoftwareGl ? 120 : isMobile ? 180 : 280;
   const particles: Particle[] = [];
   for (let i = 0; i < MAX_PARTICLES; i++) {
     particles.push({
@@ -274,8 +270,9 @@ export function createSkyAndWeather(
   }
 
   function spawnExplosion(x: number, y: number, z: number) {
-    for (let i = 0; i < 30; i++) {
-      const ang = (i / 30) * Math.PI * 2 + Math.random() * 0.2;
+    const count = isMobile ? 18 : 26;
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.2;
       const spd = 4 + Math.random() * 12;
       spawnSpray(
         x,
@@ -285,7 +282,7 @@ export function createSkyAndWeather(
         4.5 + Math.random() * 11,
         Math.sin(ang) * spd,
         2.5,
-        0.55 + Math.random() * 0.45,
+        0.55 + Math.random() * 0.4,
         'burst',
       );
     }
@@ -302,7 +299,7 @@ export function createSkyAndWeather(
     skyMat.uniforms.uCloudDensity.value = getCloudDensity(weather.kind);
     activeRainIntensity = weather.rainIntensity;
     rainMesh.visible = weather.rainIntensity > 0.02;
-    rainMat.opacity = Math.min(0.64, weather.rainIntensity * 0.54);
+    rainMat.opacity = Math.min(0.62, weather.rainIntensity * 0.54);
   }
 
   return {
@@ -329,13 +326,13 @@ export function createSkyAndWeather(
           rx += windX * 2.2 * dt;
           if (ry < -1) {
             ry += 44;
-            rx = (Math.random() - 0.5) * 86;
-            rz = (Math.random() - 0.5) * 92;
+            rx = (Math.random() - 0.5) * 84;
+            rz = (Math.random() - 0.5) * 90;
           }
-          if (rx > 43) rx -= 86;
-          if (rx < -43) rx += 86;
-          if (rz > 46) rz -= 92;
-          if (rz < -46) rz += 92;
+          if (rx > 42) rx -= 84;
+          if (rx < -42) rx += 84;
+          if (rz > 45) rz -= 90;
+          if (rz < -45) rz += 90;
           rainOffsets[i * 3] = rx;
           rainOffsets[i * 3 + 1] = ry;
           rainOffsets[i * 3 + 2] = rz;

@@ -65,12 +65,23 @@ export interface ActiveLighthouse {
   speed: number;
 }
 
+export interface ActiveCoin {
+  mesh: THREE.Group;
+  x: number;
+  z: number;
+  yOffset: number;
+  collected: boolean;
+  phase: number;
+  value: number;
+}
+
 export interface StageWorld {
   group: THREE.Group;
   buoys: ActiveBuoy[];
   mines: ActiveMine[];
   ramps: ActiveRamp[];
   rings: ActiveRing[];
+  coins: ActiveCoin[];
   barges: ActiveBarge[];
   checkpoints: ActiveCheckpoint[];
   lighthouses: ActiveLighthouse[];
@@ -231,17 +242,17 @@ export function buildStageWorld(
     }),
   );
 
-  // Shared geometries
-  const buoyFloatGeo = track(new THREE.CylinderGeometry(0.95, 1.15, 0.9, 10));
-  const buoyConeGeo = track(new THREE.ConeGeometry(0.75, 1.45, 8));
-  const buoyCageGeo = track(new THREE.CylinderGeometry(0.28, 0.45, 0.85, 6));
-  const buoyBeaconGeo = track(new THREE.SphereGeometry(0.2, 8, 8));
+  // Shared smooth high-detail geometries
+  const buoyFloatGeo = track(new THREE.CylinderGeometry(0.95, 1.15, 0.9, 24));
+  const buoyConeGeo = track(new THREE.ConeGeometry(0.75, 1.45, 24));
+  const buoyCageGeo = track(new THREE.CylinderGeometry(0.28, 0.45, 0.85, 12));
+  const buoyBeaconGeo = track(new THREE.SphereGeometry(0.2, 16, 12));
 
-  const mineSphereGeo = track(new THREE.SphereGeometry(1.18, 12, 10));
-  const mineSpikeGeo = track(new THREE.ConeGeometry(0.14, 0.72, 6));
+  const mineSphereGeo = track(new THREE.SphereGeometry(1.18, 24, 18));
+  const mineSpikeGeo = track(new THREE.ConeGeometry(0.14, 0.72, 12));
 
-  const ringOuterGeo = track(new THREE.TorusGeometry(3.2, 0.34, 10, 28));
-  const ringInnerGeo = track(new THREE.TorusGeometry(2.62, 0.14, 6, 24));
+  const ringOuterGeo = track(new THREE.TorusGeometry(3.2, 0.34, 20, 48));
+  const ringInnerGeo = track(new THREE.TorusGeometry(2.62, 0.14, 12, 40));
 
   // 1. Channel Boundary Buoys (Left = red, Right = green/emerald beacon)
   const buoyGreenMat = track(
@@ -279,7 +290,7 @@ export function buildStageWorld(
   }
 
   // 2. Natural Coastal Islands & Sea Stacks flanking the corridor + Instanced Trees
-  const rockGeoBase = track(new THREE.DodecahedronGeometry(1, 1));
+  const rockGeoBase = track(new THREE.DodecahedronGeometry(1, 2));
   const treePositions: THREE.Matrix4[] = [];
   const treeColors: THREE.Color[] = [];
   const tempMat = new THREE.Matrix4();
@@ -380,12 +391,12 @@ export function buildStageWorld(
     { frac: 0.72, side: -1 },
     { frac: 1.0, side: 1 },
   ];
-  const lhBaseGeo = track(new THREE.CylinderGeometry(5.5, 7.2, 6, 10));
-  const lhTowerGeo = track(new THREE.CylinderGeometry(2.2, 3.6, 24, 14));
-  const lhGalleryGeo = track(new THREE.CylinderGeometry(3.2, 3.0, 1.0, 14));
-  const lhLanternGeo = track(new THREE.CylinderGeometry(1.9, 1.9, 3.2, 12));
-  const lhRoofGeo = track(new THREE.ConeGeometry(2.5, 2.8, 12));
-  const lhBeamGeo = track(new THREE.ConeGeometry(8.5, 72, 14, 1, true));
+  const lhBaseGeo = track(new THREE.CylinderGeometry(5.5, 7.2, 6, 20));
+  const lhTowerGeo = track(new THREE.CylinderGeometry(2.2, 3.6, 24, 28));
+  const lhGalleryGeo = track(new THREE.CylinderGeometry(3.2, 3.0, 1.0, 28));
+  const lhLanternGeo = track(new THREE.CylinderGeometry(1.9, 1.9, 3.2, 24));
+  const lhRoofGeo = track(new THREE.ConeGeometry(2.5, 2.8, 24));
+  const lhBeamGeo = track(new THREE.ConeGeometry(8.5, 72, 24, 1, true));
   lhBeamGeo.rotateX(Math.PI / 2);
   lhBeamGeo.translate(0, 0, 36);
   const lhLanternMat = track(new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
@@ -485,7 +496,7 @@ export function buildStageWorld(
     rampGroup.add(deck);
 
     // Side pontoons
-    const pontoonGeo = track(new THREE.CylinderGeometry(0.58, 0.58, r.length + 0.8, 10));
+    const pontoonGeo = track(new THREE.CylinderGeometry(0.58, 0.58, r.length + 0.8, 20));
     pontoonGeo.rotateX(Math.PI / 2);
     for (const px of [-r.width / 2 - 0.15, r.width / 2 + 0.15]) {
       const p = new THREE.Mesh(pontoonGeo, pontoonMat);
@@ -607,14 +618,14 @@ export function buildStageWorld(
     const archGroup = new THREE.Group();
     const archH = isFinish ? 14 : 11.5;
 
-    const pylonGeo = track(new THREE.CylinderGeometry(0.55, 0.85, archH, 8));
+    const pylonGeo = track(new THREE.CylinderGeometry(0.55, 0.85, archH, 20));
     for (const side of [-1, 1]) {
       const p = new THREE.Mesh(pylonGeo, pylonMat);
       p.position.set(side * halfW, archH / 2 - 1.5, 0);
       archGroup.add(p);
 
       const lamp = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.58, 8, 8)),
+        track(new THREE.SphereGeometry(0.58, 16, 12)),
         track(new THREE.MeshBasicMaterial({ color: isFinish ? 0xfbbf24 : 0x34d399 })),
       );
       lamp.position.set(side * halfW, archH - 1.2, 0);
@@ -638,12 +649,97 @@ export function buildStageWorld(
     });
   }
 
+  // 9. Collectible 3D Gold Coins placed in curved racing-line arcs
+  const coins: ActiveCoin[] = [];
+  const coinBodyGeo = track(new THREE.CylinderGeometry(0.92, 0.92, 0.18, 24));
+  coinBodyGeo.rotateX(Math.PI / 2);
+  const coinRimGeo = track(new THREE.TorusGeometry(0.92, 0.08, 12, 24));
+  const coinEmblemGeo = track(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 6));
+  coinEmblemGeo.rotateX(Math.PI / 2);
+
+  const coinGoldMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xb45309,
+      emissiveIntensity: 0.42,
+      roughness: 0.2,
+      metalness: 0.92,
+    }),
+  );
+  const coinRimMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.55,
+      roughness: 0.16,
+      metalness: 0.96,
+    }),
+  );
+
+  const isNearMine = (cx: number, cz: number): boolean => {
+    for (const m of mines) {
+      const dx = cx - m.x;
+      const dz = cz - m.z;
+      if (dx * dx + dz * dz < 6.2 * 6.2) return true;
+    }
+    return false;
+  };
+
+  const addCoin = (x: number, z: number, yOffset: number, phaseOffset: number, value = 1) => {
+    const cg = new THREE.Group();
+    const disc = new THREE.Mesh(coinBodyGeo, coinGoldMat);
+    const rim = new THREE.Mesh(coinRimGeo, coinRimMat);
+    const emblem = new THREE.Mesh(coinEmblemGeo, coinRimMat);
+    cg.add(disc, rim, emblem);
+    cg.position.set(x, yOffset, z);
+    group.add(cg);
+    coins.push({
+      mesh: cg,
+      x,
+      z,
+      yOffset,
+      collected: false,
+      phase: phaseOffset,
+      value,
+    });
+  };
+
+  // Curved trail lines along the channel
+  const clusterCount = Math.max(7, Math.floor(stage.courseLength / 155));
+  const laneMax = stage.channelHalfWidth * 0.56;
+  for (let c = 0; c < clusterCount; c++) {
+    const startZ = -65 - c * ((stage.courseLength - 135) / clusterCount);
+    const laneSign = (c + stage.id) % 3 === 0 ? 0 : (c % 2 === 0 ? -1 : 1);
+    const baseLane = laneSign * laneMax * (0.52 + rand() * 0.32);
+    const count = 4 + (c % 2);
+    for (let k = 0; k < count; k++) {
+      const cz = startZ - k * 14;
+      if (cz <= -stage.courseLength + 45) break;
+      const cx = sampleCourseCenterX(cz, stage.curve) + baseLane * Math.cos(k * 0.16);
+      if (isNearMine(cx, cz)) continue;
+      addCoin(cx, cz, 1.35, (c * 5 + k) * 0.55, 1);
+    }
+  }
+
+  // Bonus floating coin arcs right after launch ramps
+  for (const r of ramps) {
+    for (let k = 1; k <= 3; k++) {
+      const cz = r.z - r.length * 0.5 - k * 10;
+      if (cz <= -stage.courseLength + 30) break;
+      const cx = sampleCourseCenterX(cz, stage.curve) + (r.x - sampleCourseCenterX(r.z, stage.curve));
+      const arcY = 2.6 + (k === 2 ? 1.85 : 0.9);
+      if (isNearMine(cx, cz)) continue;
+      addCoin(cx, cz, arcY, k * 0.7, 2);
+    }
+  }
+
   return {
     group,
     buoys,
     mines,
     ramps,
     rings,
+    coins,
     barges,
     checkpoints,
     lighthouses,

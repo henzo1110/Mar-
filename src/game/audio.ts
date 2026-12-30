@@ -187,6 +187,18 @@ export class BoatAudioEngine {
     setTimeout(() => this.playTone(base * 1.5, base * 2.0, 0.22, 'triangle', 0.18), 55);
   }
 
+  public playCoin(streak = 0): void {
+    const lift = Math.min(6, streak) * 55;
+    this.playTone(987 + lift, 1046 + lift, 0.08, 'sine', 0.16);
+    setTimeout(() => this.playTone(1318 + lift, 1568 + lift, 0.16, 'triangle', 0.14), 42);
+  }
+
+  public playPurchase(): void {
+    this.playTone(587.33, 587.33, 0.1, 'triangle', 0.2);
+    setTimeout(() => this.playTone(880, 880, 0.12, 'triangle', 0.22), 70);
+    setTimeout(() => this.playTone(1174.66, 1318.5, 0.24, 'sine', 0.24), 145);
+  }
+
   public playCheckpoint(): void {
     this.playTone(523.25, 523.25, 0.14, 'triangle', 0.2);
     setTimeout(() => this.playTone(659.25, 659.25, 0.16, 'triangle', 0.2), 70);

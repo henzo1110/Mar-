@@ -1,8 +1,39 @@
-export type GamePhase = 'menu' | 'countdown' | 'playing' | 'paused' | 'victory' | 'gameover';
+export type GamePhase = 'menu' | 'shop' | 'countdown' | 'playing' | 'paused' | 'victory' | 'gameover';
 
 export type WeatherKind = 'clear' | 'sunset' | 'fog' | 'rain' | 'storm';
 
 export type CameraMode = 'chase' | 'close' | 'cockpit';
+
+export type BoatModelId = 'marlin' | 'vespera' | 'bastiao' | 'ciclone' | 'tubarao';
+
+export interface BoatPhysicsStats {
+  maxSpeed: number;
+  boostBonus: number;
+  boostDrain: number;
+  boostRegen: number;
+  steerPower: number;
+  steerDamp: number;
+  accelRate: number;
+  hullDamageMult: number; // lower = tougher armor
+  windDriftMult: number; // lower = more stable in cross-winds
+  jumpMult: number;
+}
+
+export interface BoatSpec {
+  id: BoatModelId;
+  name: string;
+  category: string;
+  specialty: string;
+  price: number;
+  priceLabel: string;
+  ratings: {
+    speed: number; // 0..100
+    handling: number;
+    turbo: number;
+    armor: number;
+  };
+  physics: BoatPhysicsStats;
+}
 
 export interface BoatLivery {
   id: string;
@@ -156,7 +187,20 @@ export interface StageProgress {
 export interface SaveData {
   stages: Record<number, StageProgress>;
   selectedLivery: string;
+  selectedBoatId: BoatModelId;
+  ownedBoatIds: BoatModelId[];
+  coins: number;
   muted: boolean;
+}
+
+export interface RacerStanding {
+  id: string;
+  name: string;
+  isPlayer: boolean;
+  position: number;
+  finished: boolean;
+  finishTime: number | null;
+  color: string;
 }
 
 export interface HudEventFlash {
@@ -194,6 +238,11 @@ export interface HudSnapshot {
   resultReason: 'finish' | 'timeout' | 'hull';
   isNewBestTime: boolean;
   isNewBestScore: boolean;
+  racePosition: number;
+  totalRacers: number;
+  coinsCollected: number;
+  bonusCoins: number;
+  standings: RacerStanding[];
 }
 
 export interface InputState {

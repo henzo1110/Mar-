@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import { BoatLivery } from './types';
+import { BoatLivery, BoatModelId } from './types';
 import { ProceduralTextures } from './textures';
+import { BuiltHullParts, buildVariantHull, createBoatMaterials } from './boatBuilders';
 
 export interface BoatRig {
   root: THREE.Group;
   hullGroup: THREE.Group;
+  modelId: BoatModelId;
   propellers: THREE.Mesh[];
   outboards: THREE.Group[];
   flameMeshes: THREE.Mesh[];
@@ -23,6 +25,7 @@ export function createBoatRig(
   textures: ProceduralTextures,
   initialLivery: BoatLivery,
   isSoftwareGl: boolean,
+  modelId: BoatModelId = 'marlin',
 ): BoatRig {
   const root = new THREE.Group();
   const hullGroup = new THREE.Group();
@@ -33,6 +36,84 @@ export function createBoatRig(
     disposables.push(item);
     return item;
   };
+
+  if (modelId !== 'marlin') {
+    const mats = createBoatMaterials(textures, initialLivery, isSoftwareGl, track);
+    const parts: BuiltHullParts = {
+      propellers: [],
+      outboards: [],
+      flameMeshes: [],
+      bowSpotLights: [],
+      beamCones: [],
+    };
+    buildVariantHull(modelId, hullGroup, mats, track, parts);
+
+    const shadowGeo = track(new THREE.PlaneGeometry(4.8, 9.0));
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadowMat = track(
+      new THREE.MeshBasicMaterial({
+        map: textures.contactShadow,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      }),
+    );
+    const contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
+    contactShadow.position.y = 0.08;
+    root.add(contactShadow);
+
+    return {
+      root,
+      hullGroup,
+      modelId,
+      propellers: parts.propellers,
+      outboards: parts.outboards,
+      flameMeshes: parts.flameMeshes,
+      bowSpotLights: parts.bowSpotLights,
+      beamCones: parts.beamCones,
+      contactShadow,
+      applyLivery(livery) {
+        mats.hullMat.color.setHex(livery.hull);
+        mats.deckMat.color.setHex(livery.deck);
+        mats.stripeMat.color.setHex(livery.stripe);
+      },
+      setSpotlightIntensity(intensity) {
+        const active = intensity > 0.1;
+        for (const sl of parts.bowSpotLights) {
+          sl.intensity = intensity * 14;
+        }
+        mats.coneMat.opacity = active ? Math.min(0.11, intensity * 0.016) : 0;
+        for (const c of parts.beamCones) {
+          c.visible = active;
+        }
+      },
+      setTurboVisual(active, time) {
+        const targetOpacity = active ? 0.72 + Math.sin(time * 42) * 0.16 : 0;
+        mats.flameMat.opacity = THREE.MathUtils.lerp(mats.flameMat.opacity, targetOpacity, 0.28);
+        const scaleZ = active ? 0.95 + Math.sin(time * 55) * 0.22 : 0.01;
+        for (const f of parts.flameMeshes) {
+          f.visible = mats.flameMat.opacity > 0.04;
+          f.scale.set(1, 1, scaleZ);
+        }
+      },
+      setPropSpin(dt, throttle, steer) {
+        const spin = (8 + Math.abs(throttle) * 32) * dt;
+        for (const p of parts.propellers) {
+          p.rotation.z += spin;
+        }
+        const targetYaw = -steer * 0.34;
+        for (const m of parts.outboards) {
+          m.rotation.y = THREE.MathUtils.lerp(m.rotation.y, targetYaw, 0.2);
+        }
+      },
+      setDamageBlink(visible) {
+        hullGroup.visible = visible;
+      },
+      dispose() {
+        for (const d of disposables) d.dispose();
+      },
+    };
+  }
 
   // PBR Materials (varied roughness & metalness between adjacent parts)
   const hullMat = track(
@@ -140,8 +221,8 @@ export function createBoatRig(
       bevelEnabled: true,
       bevelThickness: 0.16,
       bevelSize: 0.09,
-      bevelSegments: 3,
-      curveSegments: 16,
+      bevelSegments: 5,
+      curveSegments: 28,
     }),
   );
   // Rotate so shape Y maps to +Z and depth extrudes upward (+Y)
@@ -168,12 +249,12 @@ export function createBoatRig(
 
   // 2. Rub-rail bumper skirt along hull perimeter
   const rubRailPts: THREE.Vector3[] = [];
-  const sampledHull = hullShape.getPoints(28);
+  const sampledHull = hullShape.getPoints(44);
   for (const p of sampledHull) {
     rubRailPts.push(new THREE.Vector3(p.x * 1.03, 0.72, p.y));
   }
   const rubRailGeo = track(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rubRailPts, true), 40, 0.065, 8, true),
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rubRailPts, true), 64, 0.065, 14, true),
   );
   const rubRail = new THREE.Mesh(rubRailGeo, rubberMat);
   hullGroup.add(rubRail);
@@ -185,8 +266,8 @@ export function createBoatRig(
       bevelEnabled: true,
       bevelThickness: 0.05,
       bevelSize: 0.04,
-      bevelSegments: 2,
-      curveSegments: 14,
+      bevelSegments: 4,
+      curveSegments: 24,
     }),
   );
   deckGeo.rotateX(Math.PI / 2);
@@ -240,7 +321,7 @@ export function createBoatRig(
   hullGroup.add(dashScreen);
 
   // Steering wheel
-  const wheelGeo = track(new THREE.TorusGeometry(0.16, 0.025, 8, 20));
+  const wheelGeo = track(new THREE.TorusGeometry(0.16, 0.025, 14, 32));
   const wheelMesh = new THREE.Mesh(wheelGeo, chromeMat);
   wheelMesh.position.set(0.36, 1.22, 0.34);
   wheelMesh.rotation.x = -0.35;
@@ -256,14 +337,14 @@ export function createBoatRig(
   ];
 
   const windshieldCurve = new THREE.CatmullRomCurve3(shieldPts);
-  const windFrameGeo = track(new THREE.TubeGeometry(windshieldCurve, 24, 0.032, 8, false));
+  const windFrameGeo = track(new THREE.TubeGeometry(windshieldCurve, 36, 0.032, 14, false));
   const windFrameTop = new THREE.Mesh(windFrameGeo, chromeMat);
   windFrameTop.position.set(0, 1.72, 0.08);
   hullGroup.add(windFrameTop);
 
-  // Curved glass panels built via segmented strip
+  // Curved glass panels built via smooth segmented strip
   const glassVerts: number[] = [];
-  const glassSamples = 20;
+  const glassSamples = 32;
   for (let i = 0; i < glassSamples; i++) {
     const t0 = i / glassSamples;
     const t1 = (i + 1) / glassSamples;
@@ -298,7 +379,7 @@ export function createBoatRig(
       new THREE.Vector3(side * 0.34, 1.22, -2.9),
       new THREE.Vector3(side * 0.08, 1.18, -3.28),
     ];
-    const geo = track(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.025, 6, false));
+    const geo = track(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, 0.025, 12, false));
     const rail = new THREE.Mesh(geo, chromeMat);
     hullGroup.add(rail);
   };
@@ -326,8 +407,8 @@ export function createBoatRig(
   }
 
   // Stylized driver silhouette for authentic scale
-  const torsoGeo = track(new THREE.CapsuleGeometry(0.18, 0.32, 6, 10));
-  const headGeo = track(new THREE.SphereGeometry(0.14, 12, 10));
+  const torsoGeo = track(new THREE.CapsuleGeometry(0.18, 0.32, 10, 18));
+  const headGeo = track(new THREE.SphereGeometry(0.14, 20, 16));
   const suitMat = track(new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.65 }));
   const helmetMat = track(new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.16, clearcoat: 1 }));
   const visorMat = track(new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.08, metalness: 0.85 }));
@@ -357,7 +438,7 @@ export function createBoatRig(
     new THREE.Vector3(0.92, 1.88, 1.6),
     new THREE.Vector3(1.02, 1.0, 1.8),
   ];
-  const archGeo = track(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 24, 0.055, 8, false));
+  const archGeo = track(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 36, 0.055, 14, false));
   const archMesh = new THREE.Mesh(archGeo, chromeMat);
   archMesh.castShadow = true;
   hullGroup.add(archMesh);
@@ -385,11 +466,11 @@ export function createBoatRig(
   const cowlingGeo = track(new THREE.BoxGeometry(0.46, 0.62, 0.72));
   const cowlAccentGeo = track(new THREE.BoxGeometry(0.48, 0.12, 0.56));
   const lowerUnitGeo = track(new THREE.BoxGeometry(0.16, 0.66, 0.36));
-  const propHubGeo = track(new THREE.CylinderGeometry(0.08, 0.06, 0.24, 10));
+  const propHubGeo = track(new THREE.CylinderGeometry(0.08, 0.06, 0.24, 18));
   propHubGeo.rotateX(Math.PI / 2);
   const bladeGeo = track(new THREE.BoxGeometry(0.32, 0.09, 0.03));
 
-  const flameGeo = track(new THREE.ConeGeometry(0.22, 1.9, 10));
+  const flameGeo = track(new THREE.ConeGeometry(0.22, 1.9, 18));
   flameGeo.rotateX(Math.PI / 2);
   const flameMat = track(
     new THREE.MeshBasicMaterial({
@@ -433,10 +514,10 @@ export function createBoatRig(
   }
 
   // 11. Twin Bow Halogen Spotlights + Volumetric Light Cones (for Fog / Rain / Storm)
-  const podGeo = track(new THREE.CylinderGeometry(0.08, 0.09, 0.16, 10));
+  const podGeo = track(new THREE.CylinderGeometry(0.08, 0.09, 0.16, 18));
   podGeo.rotateX(Math.PI / 2);
   const lensMat = track(new THREE.MeshBasicMaterial({ color: 0xfff8dc }));
-  const coneGeo = track(new THREE.ConeGeometry(4.2, 26, 16, 1, true));
+  const coneGeo = track(new THREE.ConeGeometry(4.2, 26, 24, 1, true));
   coneGeo.rotateX(-Math.PI / 2);
   coneGeo.translate(0, 0, -13);
   const coneMat = track(
@@ -493,6 +574,7 @@ export function createBoatRig(
   return {
     root,
     hullGroup,
+    modelId,
     propellers,
     outboards,
     flameMeshes,
